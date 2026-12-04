@@ -25,6 +25,7 @@ import { useAlerta } from '../../src/ui/Dialogo';
 import { FormularioAcesso } from '../../src/ui/FormularioAcesso';
 import { HistoricoXp } from '../../src/ui/HistoricoXp';
 import { Ponto, Sincronizar } from '../../src/ui/Icones';
+import { BotaoMenu } from '../../src/ui/MenuLateral';
 import { FaixasDeNivel, Radar } from '../../src/ui/Radar';
 import { Texto } from '../../src/ui/Texto';
 
@@ -123,6 +124,9 @@ export default function Perfil() {
           { paddingTop: top + 22, backgroundColor: tema.cabecalho, borderBottomColor: tema.borda },
         ]}
       >
+        <View style={[estilos.menu, { top: top + 14 }]}>
+          <BotaoMenu />
+        </View>
         {conta ? (
           <>
             <Pressable
@@ -367,6 +371,7 @@ const estilos = StyleSheet.create({
     paddingBottom: 20,
     borderBottomWidth: 1,
   },
+  menu: { position: 'absolute', left: 20 },
   anelFora: { borderWidth: 1, borderRadius: 60, padding: 0 },
   anelDentro: { borderWidth: 4, borderRadius: 60 },
   avatar: {

@@ -13,6 +13,7 @@ import { EntradaItem } from '../../src/ui/EntradaItem';
 import { Emblema } from '../../src/ui/Icones';
 import { IndicadorSync } from '../../src/ui/IndicadorSync';
 import { LinhaAula } from '../../src/ui/LinhaAula';
+import { BotaoMenu } from '../../src/ui/MenuLateral';
 import { PilulaDeSaldo } from '../../src/ui/Saldo';
 import { Texto } from '../../src/ui/Texto';
 
@@ -47,11 +48,18 @@ export default function Hoje() {
         ]}
       >
         <View style={estilos.topoLinha}>
-          <View style={{ gap: 2, flexShrink: 1 }}>
+          <BotaoMenu />
+          <View style={{ gap: 2, flex: 1 }}>
             <Texto cinzel style={{ fontSize: 11, letterSpacing: 2.6, color: tema.rotulo }}>
               {titulo.semana.toLocaleUpperCase('pt-BR')}
             </Texto>
-            <Texto cinzel style={{ fontSize: 22, fontWeight: '700' }}>
+            <Texto
+              cinzel
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.6}
+              style={{ fontSize: 22, fontWeight: '700' }}
+            >
               {titulo.data}
             </Texto>
             <LinhaDeCarga carga={carga} limiar={limiar} />

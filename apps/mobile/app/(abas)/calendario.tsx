@@ -18,6 +18,7 @@ import { gravarPreferencia, lerPreferencia } from '../../src/preferencias';
 import { useTema } from '../../src/tema';
 import { Segmentado } from '../../src/ui/Campos';
 import { Seta } from '../../src/ui/Icones';
+import { BotaoMenu } from '../../src/ui/MenuLateral';
 import { Texto } from '../../src/ui/Texto';
 
 type Visao = 'semana' | 'mes';
@@ -61,7 +62,14 @@ export default function Calendario() {
         ]}
       >
         <View style={estilos.linha1}>
-          <Texto cinzel style={{ fontSize: 20, fontWeight: '700' }}>
+          <BotaoMenu />
+          <Texto
+            cinzel
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.6}
+            style={{ fontSize: 20, fontWeight: '700', flex: 1 }}
+          >
             Calendário
           </Texto>
           {/* Tela Semestre: no cabeçalho do Calendário, não numa quinta aba (especificação §7). */}
@@ -148,7 +156,7 @@ function Caixa({ rotulo, dica, aoTocar }: { rotulo: string; dica?: string; aoToc
 const estilos = StyleSheet.create({
   tela: { flex: 1 },
   topo: { paddingHorizontal: 16, paddingBottom: 10, borderBottomWidth: 1, gap: 10 },
-  linha1: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  linha1: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   grade: {
     flexDirection: 'row',
     alignItems: 'center',

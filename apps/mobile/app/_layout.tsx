@@ -145,6 +145,8 @@ export default function Raiz() {
               />
               <Stack.Screen name="aula" options={folha} />
               <Stack.Screen name="recompensa" options={folha} />
+              <Stack.Screen name="passo" options={folha} />
+              <Stack.Screen name="afazer" options={folha} />
             </Stack>
           </ProvedorDeAtualizacao>
         </ProvedorDeAvisos>
