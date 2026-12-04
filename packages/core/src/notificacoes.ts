@@ -9,9 +9,9 @@
  * Um item pode ter vários lembretes (ADR-0018): cada um vira um disparo, e todos disputam o mesmo
  * orçamento — uma série diária com dois lembretes gasta o dobro e alcança metade dos dias.
  *
- * Três origens de disparo dividem o orçamento: lembretes de item, lembretes de aula (a grade não
- * é item, então a aula não tem lembrete próprio: vale uma preferência do aparelho) e o resumo da
- * manhã, que ocupa uma vaga fixa. As regras de seleção são todas daqui, puras e testadas; o app
+ * As origens de disparo dividem o orçamento: lembretes de item, lembretes de aula (a grade não
+ * é item, então a aula não tem lembrete próprio: vale uma preferência do aparelho), avisos de
+ * afazer e de passo da rotina (ADR-0019) e o resumo da manhã, que ocupa uma vaga fixa. As regras de seleção são todas daqui, puras e testadas; o app
  * só as executa contra o agendador do sistema.
  */
 import { diasDoItem, type ItemDeAgenda } from './agenda';
@@ -26,6 +26,7 @@ import {
 import { cargaDoDia, rotuloDaCarga, type Carga } from './carga';
 import { instantesDaAula, REGEX_HORA, type Aula } from './grade';
 import type { EntradaAgenda } from './projecao';
+import { passosDoDia, type MarcaDaRotina, type PassoDaRotina } from './rotina';
 
 /** 60 de 64: folga para notificações de teste e do sistema. */
 export const ORCAMENTO_NOTIFICACOES = 60;
@@ -33,7 +34,14 @@ export const ORCAMENTO_NOTIFICACOES = 60;
 /** Quanto à frente a agenda é projetada para escolher os disparos. */
 export const HORIZONTE_NOTIFICACOES_DIAS = 45;
 
-export type TipoDeDisparo = 'item' | 'aula' | 'resumo';
+/**
+ * Quantos dias de rotina são agendados, contando hoje. Curto de propósito: a rotina se repete todo
+ * dia, e sem teto cinco passos ocupariam as 60 vagas em 12 dias, empurrando para fora o lembrete de
+ * um compromisso mais distante. O app reagenda a cada abertura e em background.
+ */
+export const HORIZONTE_ROTINA_DIAS = 3;
+
+export type TipoDeDisparo = 'item' | 'aula' | 'resumo' | 'afazer' | 'rotina';
 
 export interface Disparo {
   /**
@@ -47,11 +55,16 @@ export interface Disparo {
   ocorrencia: string | null;
   /** Só em `aula`: o horário da grade. */
   slotId: string | null;
-  /** Em `aula` e `resumo`: o dia a que o disparo se refere. */
+  /** Só em `afazer` e `rotina`: o id do afazer ou do passo. */
+  refId?: string;
+  /** Em `aula`, `rotina` e `resumo`: o dia a que o disparo se refere. */
   dia: Dia | null;
   /** Qual lembrete gerou o disparo, em minutos antes do início (0 no resumo). */
   minutosAntes: number;
-  /** Item pontuável: a notificação oferece "Concluir" (ADR-0006: o mesmo fluxo idempotente). */
+  /**
+   * A notificação oferece "Concluir": item pontuável (ADR-0006: o mesmo fluxo idempotente),
+   * afazer e passo da rotina.
+   */
   concluivel: boolean;
   instante: Date;
   titulo: string;
@@ -74,7 +87,8 @@ export const PREFIXO_DISPARO = 'compasso:';
 
 /**
  * Instante (ms) de um id de disparo: `compasso:<item>@<ocorrência>@<instante>@<minutos>@<resumo>`
- * (em aula, `aula.<horário>@<dia>`; no resumo da manhã, `resumo@<dia>`).
+ * (em aula, `aula.<horário>@<dia>`; em afazer, `afazer.<id>@unico`; na rotina,
+ * `rotina.<passo>@<dia>`; no resumo da manhã, `resumo@<dia>`).
  * É sempre o terceiro segmento; ids da versão anterior (sem os minutos) também são lidos, para o
  * diagnóstico ordenar o que ainda não foi reagendado. Id fora do formato → null.
  */
@@ -188,6 +202,86 @@ export function listarDisparosDeAulas(
   return disparos.sort(porProximidade);
 }
 
+// ---- afazeres e rotina (ADR-0019) -------------------------------------------------------------
+
+/** Um aviso por afazer aberto com data e hora ainda por vir. */
+export function listarDisparosDeAfazeres(
+  afazeres: {
+    id: string;
+    title: string;
+    remindAt: Date | null;
+    doneAt: Date | null;
+    deletedAt: unknown;
+  }[],
+  agora: Date,
+): Disparo[] {
+  const disparos: Disparo[] = [];
+  for (const a of afazeres) {
+    if (a.deletedAt || a.doneAt || !a.remindAt || a.remindAt <= agora) continue;
+    const corpo = 'Afazer';
+    disparos.push({
+      id: `${PREFIXO_DISPARO}afazer.${a.id}@unico@${a.remindAt.getTime()}@0@${resumo(`${a.title}\n${corpo}`)}`,
+      tipo: 'afazer',
+      itemId: null,
+      ocorrencia: null,
+      slotId: null,
+      refId: a.id,
+      dia: null,
+      minutosAntes: 0,
+      concluivel: true,
+      instante: a.remindAt,
+      titulo: a.title,
+      corpo,
+    });
+  }
+  return disparos.sort(porProximidade);
+}
+
+/**
+ * Um aviso por passo com horário e `notify`, nos próximos `HORIZONTE_ROTINA_DIAS` dias. O horário
+ * é hora de parede em São Paulo (ADR-0003). Passo já marcado no dia não avisa.
+ */
+export function listarDisparosDaRotina(
+  passos: PassoDaRotina[],
+  marcas: MarcaDaRotina[],
+  agora: Date,
+  fuso: string = FUSO_PADRAO,
+): Disparo[] {
+  const disparos: Disparo[] = [];
+  const hoje = diaDe(agora, fuso);
+  for (let i = 0; i < HORIZONTE_ROTINA_DIAS; i++) {
+    const dia = somarDias(hoje, i);
+    for (const p of passosDoDia(passos, marcas, dia)) {
+      if (!p.notify || !p.time || p.feito) continue;
+      const instante = instanteNoDia(dia, p.time, fuso);
+      if (instante <= agora) continue;
+      const corpo = `Rotina · ${p.time}`;
+      disparos.push({
+        id: `${PREFIXO_DISPARO}rotina.${p.id}@${dia}@${instante.getTime()}@0@${resumo(`${p.title}\n${corpo}`)}`,
+        tipo: 'rotina',
+        itemId: null,
+        ocorrencia: null,
+        slotId: null,
+        refId: p.id,
+        dia,
+        minutosAntes: 0,
+        concluivel: true,
+        instante,
+        titulo: p.title,
+        corpo,
+      });
+    }
+  }
+  return disparos.sort(porProximidade);
+}
+
+/** O instante em que o relógio de parede marca `hora` (`HH:mm`) no dia. */
+function instanteNoDia(dia: Dia, hora: string, fuso: string): Date {
+  const p = partesDoDia(dia);
+  const [h, m] = hora.split(':').map(Number);
+  return instanteDeParede(p.ano, p.mes, p.dia, h!, m!, fuso);
+}
+
 // ---- resumo da manhã -----------------------------------------------------------------------
 
 export interface ResumoDoDia {
@@ -235,16 +329,11 @@ export function proximoResumo(
   fuso: string = FUSO_PADRAO,
 ): { dia: Dia; instante: Date } | null {
   if (!REGEX_HORA.test(hora)) return null;
-  const [h, m] = hora.split(':').map(Number);
-  const em = (dia: Dia) => {
-    const p = partesDoDia(dia);
-    return instanteDeParede(p.ano, p.mes, p.dia, h!, m!, fuso);
-  };
   const hoje = diaDe(agora, fuso);
-  const instante = em(hoje);
+  const instante = instanteNoDia(hoje, hora, fuso);
   if (instante > agora) return { dia: hoje, instante };
   const amanha = somarDias(hoje, 1);
-  return { dia: amanha, instante: em(amanha) };
+  return { dia: amanha, instante: instanteNoDia(amanha, hora, fuso) };
 }
 
 /**
@@ -290,7 +379,7 @@ export interface PlanoDeNotificacoes {
 
 /**
  * Reparte o orçamento. O resumo da manhã, quando existe, tem uma vaga fixa (é um só e perde o
- * sentido se for o primeiro a cair). O resto — lembretes de item e de aula, sem distinção — entra
+ * sentido se for o primeiro a cair). O resto — item, aula, afazer e rotina, sem distinção — entra
  * por proximidade: o que dispara antes ganha de qualquer coisa que dispara depois.
  */
 export function aplicarOrcamento(

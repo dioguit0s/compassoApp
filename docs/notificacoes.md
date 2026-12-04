@@ -24,7 +24,7 @@ em outro dia que não o do compromisso — o de véspera — o corpo diz também
 ("qua 14/10 · 14:00–15:00"). Se o item tem observações, a primeira linha delas vai na linha de
 baixo ("levar exames"). Na tela bloqueada nada disso aparece: o canal esconde o conteúdo.
 
-**Três origens, um orçamento.** Além dos lembretes de item, entram no mesmo orçamento de 60:
+**Várias origens, um orçamento.** Além dos lembretes de item, entram no mesmo orçamento de 60:
 
 - **Lembrete de aula.** A grade não é item (ADR-0005), então aula não tem lembrete próprio: vale
   uma regra só, "X minutos antes de cada aula", ligada em Configurações e silenciável por
@@ -36,9 +36,16 @@ baixo ("levar exames"). Na tela bloqueada nada disso aparece: o canal esconde o 
   Hoje, `cargaDoDia`). Só o **próximo** resumo fica agendado — uma vaga fixa do orçamento, não uma
   por dia; o de amanhã entra no reagendamento seguinte. Dia sem nada marcado não gera resumo.
 
-Itens e aulas disputam as vagas por proximidade, sem cota para nenhum dos dois; o resumo tem a
-vaga dele garantida (`aplicarOrcamento`). As duas preferências são do aparelho, não sincronizam
-e nascem desligadas.
+- **Aviso de afazer** ([ADR-0019](adr/0019-afazeres-e-rotina-fora-dos-itens.md)). Um por afazer aberto
+  com data e hora. Tocar abre Afazeres.
+- **Aviso da rotina.** Um por passo com horário e aviso ligado, em cada dia em que ele vale, menos
+  nos dias em que já foi marcado. Só os **próximos 3 dias** são agendados (`HORIZONTE_ROTINA_DIAS`):
+  cinco passos diários sem teto ocupariam as 60 vagas em 12 dias. Sem abrir o app e sem a tarefa de
+  background por 3 dias, esses avisos param até a próxima abertura. Tocar abre a Rotina.
+
+Tudo isso disputa as vagas por proximidade, sem cota; o resumo tem a vaga dele garantida
+(`aplicarOrcamento`). As preferências de aula e de resumo são do aparelho, não sincronizam e nascem
+desligadas. O aviso de afazer e o de rotina são do próprio afazer ou passo, e sincronizam com ele.
 
 **Quando o orçamento enche.** Configurações → Lembretes agendados mostra quantos disparos ficaram
 de fora e qual é o primeiro deles (título e horário). Não é erro: eles entram sozinhos conforme os
@@ -51,7 +58,8 @@ e com o app fechado — e o envia no próximo sync
 ([ADR-0006](adr/0006-congelamento-conclusao-idempotente-e-estorno.md)). É idempotente: a resposta
 pode chegar pelo listener (app vivo) e pela tarefa de background (`compasso-acao-da-notificacao`,
 registrada no `index.ts`), e a segunda não credita nada. Numa série, conclui a ocorrência do
-lembrete. Compromisso sem esforço, aula e resumo não têm o botão. Na tela bloqueada o botão não
+lembrete. O aviso de afazer e o de rotina têm o mesmo botão, que marca o afazer ou o passo daquele
+dia, sem pontuar. Compromisso sem esforço, aula e resumo não têm o botão. Na tela bloqueada o botão não
 aparece, porque o conteúdo fica escondido.
 
 **Ícone.** O ícone pequeno da notificação é a rosa dos ventos do app
@@ -60,12 +68,12 @@ nativo: muda com APK novo, não por OTA.
 
 **Identificador estável** `compasso:<itemId>@<ocorrência|unico>@<instante-ms>@<minutos>@<resumo>`
 (`minutos` é o lembrete que gerou o disparo; `resumo`, um hash curto do texto). No lembrete de
-aula o começo é `compasso:aula.<slotId>@<dia>`; no resumo da manhã, `compasso:resumo@<dia>`. Mudar o horário, o
+aula o começo é `compasso:aula.<slotId>@<dia>`; no de afazer, `compasso:afazer.<id>@unico`; no da rotina, `compasso:rotina.<passo>@<dia>`; no resumo da manhã, `compasso:resumo@<dia>`. Mudar o horário, o
 lembrete ou o título de um item muda o identificador: o reagendamento cancela o antigo e agenda o novo. O que não mudou é
 reconhecido e não é refeito. Identificadores que não começam com `compasso:` nunca são tocados.
 
 **Quando reagenda:** na abertura do app; ao mudar uma preferência de notificação; 1,5 s depois de
-qualquer escrita na agenda ou na grade no SQLite (edição local, conclusão, ou dado vindo do sync — pelo
+qualquer escrita na agenda, na grade, nos afazeres ou na rotina no SQLite (edição local, conclusão, ou dado vindo do sync — pelo
 `addDatabaseChangeListener` do expo-sqlite); e na tarefa periódica de background
 (`expo-background-task`, intervalo mínimo pedido de 60 min — quem decide o momento é o sistema),
 que também sincroniza.
@@ -73,8 +81,8 @@ que também sincroniza.
 **Fuso:** o instante de disparo sai da hora de São Paulo (ADR-0003).
 
 **Permissões:**
-- A permissão de notificação é pedida quando a pessoa adiciona um lembrete no detalhe do item ou
-  toca em "Ativar lembretes" no Perfil — nunca na primeira abertura sem contexto.
+- A permissão de notificação é pedida quando a pessoa adiciona um lembrete no detalhe do item,
+  liga o aviso de um afazer ou de um passo da rotina, ou toca em "Ativar lembretes" no Perfil — nunca na primeira abertura sem contexto.
 - Negada: o Perfil mostra um aviso fixo de que os lembretes não vão disparar. O app não trava nem
   perde dado; só não agenda.
 - Android 12+: o `expo-notifications` usa `setExactAndAllowWhileIdle` quando
@@ -88,7 +96,8 @@ que também sincroniza.
   (a chave aparece cinza e ligada — visto no emulador), e o Perfil não mostra o aviso.
 - Canal Android `lembretes`, importância alta, visível na tela bloqueada sem o conteúdo.
 
-**Tocar no lembrete** abre o detalhe do item (ou da ocorrência); no de aula, a aula; no resumo,
+**Tocar no lembrete** abre o detalhe do item (ou da ocorrência); no de aula, a aula; no de afazer e no
+de rotina, a seção; no resumo,
 o app na aba Hoje.
 
 ## Importação de ICS
