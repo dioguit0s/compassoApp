@@ -1,9 +1,10 @@
 import { Tabs, useRouter } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTema } from '../../src/tema';
 import { Mais } from '../../src/ui/Icones';
 import { IconeCalendario, IconeHoje, IconePerfil, IconeRecompensas } from '../../src/ui/IconesAbas';
+import { ProvedorDeMenu, useSecaoAtual } from '../../src/ui/MenuLateral';
 import { Texto } from '../../src/ui/Texto';
 
 const ALTURA_DA_BARRA = 64;
@@ -11,6 +12,7 @@ const ALTURA_DA_BARRA = 64;
 export default function Abas() {
   const tema = useTema();
   const router = useRouter();
+  const secao = useSecaoAtual();
   const { bottom } = useSafeAreaInsets();
   const rotulo = (texto: string) =>
     function Rotulo({ focused }: { focused: boolean }) {
@@ -30,7 +32,7 @@ export default function Abas() {
       );
     };
   return (
-    <View style={{ flex: 1, backgroundColor: tema.fundo }}>
+    <ProvedorDeMenu>
       <Tabs
         screenOptions={{
           headerShown: false,
@@ -73,25 +75,31 @@ export default function Abas() {
           name="perfil"
           options={{ title: 'Perfil', tabBarIcon: IconePerfil, tabBarLabel: rotulo('Perfil') }}
         />
+        {/* Só pelo menu lateral (ADR-0019): a barra continua visível, sem ganhar abas. */}
+        <Tabs.Screen name="rotina" options={{ title: 'Rotina', href: null }} />
+        <Tabs.Screen name="afazeres" options={{ title: 'Afazeres', href: null }} />
       </Tabs>
-      {/* Captura rápida: acessível de qualquer aba, a um toque (especificação §7). */}
-      <Pressable
-        onPress={() => router.push('/captura')}
-        accessibilityRole="button"
-        accessibilityLabel="Captura rápida"
-        style={[
-          estilos.fab,
-          {
-            bottom: ALTURA_DA_BARRA + bottom + 18,
-            backgroundColor: tema.ouro,
-            borderColor: tema.ouroClaro,
-            shadowColor: tema.texto,
-          },
-        ]}
-      >
-        <Mais cor={tema.sobreOuro} />
-      </Pressable>
-    </View>
+      {/* Captura rápida: acessível de qualquer aba, a um toque (especificação §7). Na Rotina o
+          botão cria um passo; em Afazeres some, porque o campo de criar já está no topo. */}
+      {secao === '/afazeres' ? null : (
+        <Pressable
+          onPress={() => router.push(secao === '/rotina' ? '/passo' : '/captura')}
+          accessibilityRole="button"
+          accessibilityLabel={secao === '/rotina' ? 'Novo passo da rotina' : 'Captura rápida'}
+          style={[
+            estilos.fab,
+            {
+              bottom: ALTURA_DA_BARRA + bottom + 18,
+              backgroundColor: tema.ouro,
+              borderColor: tema.ouroClaro,
+              shadowColor: tema.texto,
+            },
+          ]}
+        >
+          <Mais cor={tema.sobreOuro} />
+        </Pressable>
+      )}
+    </ProvedorDeMenu>
   );
 }
 

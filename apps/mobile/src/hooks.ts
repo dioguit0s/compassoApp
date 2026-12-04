@@ -2,7 +2,10 @@ import {
   aulasDoDia,
   diaDe,
   FUSO_PADRAO,
+  passosDoDia,
+  progressoDaRotina,
   projetarAgenda,
+  separarAfazeres,
   type Atributo,
   type Aula,
   type Dia,
@@ -92,6 +95,31 @@ export function useProgresso() {
     }),
     // As consultas só servem de gatilho: o cálculo lê o repositório.
     [xp, eventos, moedas],
+  );
+}
+
+/** A rotina de um dia (ADR-0019), observada: os passos, com `feito`, e quantos foram feitos. */
+export function useRotina(dia: Dia) {
+  const q = repositorio.consultasDaRotina(dia, dia);
+  const { data: todos, updatedAt } = useLiveQuery(q.passos);
+  const { data: marcas } = useLiveQuery(q.marcas, [dia]);
+  return useMemo(() => {
+    const passos = passosDoDia(todos, marcas, dia);
+    return {
+      passos,
+      ...progressoDaRotina(passos),
+      semPassos: todos.length === 0,
+      carregado: updatedAt !== undefined,
+    };
+  }, [todos, marcas, dia, updatedAt]);
+}
+
+/** Os afazeres (ADR-0019), observados e na ordem da tela. `carregado` evita piscar o vazio. */
+export function useAfazeres() {
+  const { data, updatedAt } = useLiveQuery(repositorio.consultaAfazeres());
+  return useMemo(
+    () => ({ ...separarAfazeres(data), carregado: updatedAt !== undefined }),
+    [data, updatedAt],
   );
 }
 

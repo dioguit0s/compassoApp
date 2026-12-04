@@ -65,6 +65,16 @@ vez de travar a sincronização das outras.
 
 **Datas no SQLite: inteiro, epoch ms UTC**, em todas as colunas. No transporte, ISO 8601.
 
+**Tabela nova zera o cursor no aparelho** ([ADR-0019](adr/0019-afazeres-e-rotina-fora-dos-itens.md)). Um aparelho que
+se atualiza depois de outro tem um cursor posterior às linhas que o outro já criou na tabela nova, e
+nenhum pull incremental as traria. A migração do app que cria a tabela apaga `cursor` de
+`metadados`; o próximo pull é completo e idempotente. `ultimaSync` fica, e é ela que diz que o
+aparelho já sincronizou e que o pull completo deve reconciliar (remover fantasmas).
+
+**Servidor que ainda não conhece a tabela.** No push, o servidor antigo ignora a chave desconhecida e
+não responde por ela: nada é confirmado e as linhas continuam sujas. No pull, tabela ausente vale
+como vazia. O app pode chegar antes da API sem perder dado nem travar o sync do resto.
+
 **Uma sincronização por vez.** Chamadas simultâneas compartilham a mesma promessa. Disparos na F1:
 abertura do app e puxar-para-atualizar. Background, fila com backoff e aviso de conflito ficaram
 para depois da F4, pelo ponto de corte do roadmap §5.2.

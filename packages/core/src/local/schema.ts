@@ -286,5 +286,42 @@ export const redemptions = sqliteTable(
   (t) => [index('redemptions_reward_idx').on(t.rewardId, t.redeemedAt)],
 );
 
+// ---- afazeres e rotina (ADR-0019): fora de `items`, sem pontuação ------------------------------
+
+export const todos = sqliteTable('todos', {
+  id: text().primaryKey(),
+  title: text().notNull(),
+  remindAt: data(),
+  doneAt: data(),
+  ...sync,
+});
+
+export const routineSteps = sqliteTable('routine_steps', {
+  id: text().primaryKey(),
+  title: text().notNull(),
+  /** `HH:mm`, hora de parede em São Paulo; null = a qualquer hora. */
+  time: text(),
+  /** Máscara de 7 bits: bit 0 = domingo. */
+  weekdays: integer().notNull(),
+  notify: integer({ mode: 'boolean' }).notNull().default(false),
+  ...sync,
+});
+
+/** Passo feito num dia. Pode haver mais de uma por (passo, dia): ver `esquemaMarca`. */
+export const routineChecks = sqliteTable(
+  'routine_checks',
+  {
+    id: text().primaryKey(),
+    stepId: text().notNull(),
+    date: text().notNull(),
+    ...sync,
+  },
+  (t) => [index('routine_checks_date_step_idx').on(t.date, t.stepId)],
+);
+
+export type AfazerLocal = typeof todos.$inferSelect;
+export type PassoLocal = typeof routineSteps.$inferSelect;
+export type MarcaLocal = typeof routineChecks.$inferSelect;
+
 export type RecompensaLocal = typeof rewards.$inferSelect;
 export type ResgateLocal = typeof redemptions.$inferSelect;

@@ -571,6 +571,81 @@ export const coinEntries = pgTable(
   ],
 );
 
+// ---- afazeres e rotina (ADR-0019): fora de `items`, sem pontuação ------------------------------
+
+export const todos = pgTable(
+  'todos',
+  {
+    id: uuid().primaryKey(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id),
+    title: text().notNull(),
+    /** Quando avisar; null = só na lista. */
+    remindAt: timestamp(tz),
+    doneAt: timestamp(tz),
+    ...colunasDeSync,
+  },
+  (t) => [
+    index('todos_user_id_server_updated_at_idx').on(t.userId, t.serverUpdatedAt),
+    check('todos_title_check', sql`length(${t.title}) > 0`),
+    politica('todos_dono', t.userId),
+  ],
+);
+
+export const routineSteps = pgTable(
+  'routine_steps',
+  {
+    id: uuid().primaryKey(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id),
+    title: text().notNull(),
+    /** `HH:mm`, hora de parede em São Paulo; null = a qualquer hora. */
+    time: text(),
+    /** Máscara de 7 bits: bit 0 = domingo. */
+    weekdays: integer().notNull(),
+    notify: boolean().notNull().default(false),
+    ...colunasDeSync,
+  },
+  (t) => [
+    uniqueIndex('routine_steps_user_id_id_idx').on(t.userId, t.id),
+    index('routine_steps_user_id_server_updated_at_idx').on(t.userId, t.serverUpdatedAt),
+    check('routine_steps_title_check', sql`length(${t.title}) > 0`),
+    check('routine_steps_time_check', sql`${t.time} is null or ${t.time} ~ ${regexHora}`),
+    check('routine_steps_weekdays_check', sql`${t.weekdays} between 1 and 127`),
+    check('routine_steps_notify_check', sql`not ${t.notify} or ${t.time} is not null`),
+    politica('routine_steps_dono', t.userId),
+  ],
+);
+
+/**
+ * Passo feito num dia. Sem índice único em (passo, dia) de propósito: dois aparelhos que marcam
+ * offline criam duas linhas, e "feito" é existir alguma viva (ADR-0019).
+ */
+export const routineChecks = pgTable(
+  'routine_checks',
+  {
+    id: uuid().primaryKey(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id),
+    stepId: uuid().notNull(),
+    date: date({ mode: 'string' }).notNull(),
+    ...colunasDeSync,
+  },
+  (t) => [
+    index('routine_checks_user_id_server_updated_at_idx').on(t.userId, t.serverUpdatedAt),
+    index('routine_checks_user_id_step_id_idx').on(t.userId, t.stepId),
+    foreignKey({
+      name: 'routine_checks_step_fk',
+      columns: [t.userId, t.stepId],
+      foreignColumns: [routineSteps.userId, routineSteps.id],
+    }).onDelete('cascade'),
+    politica('routine_checks_dono', t.userId),
+  ],
+);
+
 // ---- economia (F7, especificação §4.6, ADR-0007) ---------------------------------------------
 
 export const rewards = pgTable(

@@ -107,7 +107,9 @@ export class MotorDeSync {
         const confirmacoes = Object.fromEntries(
           TABELAS_SYNC.map((t) => [t, []]),
         ) as unknown as Confirmacoes;
-        confirmacoes[tabela] = tratados(fatia, r[tabela]);
+        // Servidor anterior a esta tabela não responde por ela: nada é confirmado, a linha continua
+        // suja e vai quando ele for atualizado.
+        confirmacoes[tabela] = r[tabela] ? tratados(fatia, r[tabela]) : [];
         this.armazem.confirmar(confirmacoes);
       }
     }
@@ -120,9 +122,14 @@ export class MotorDeSync {
       meta.cursor === null ||
       (meta.ultimaSync !== null && agora - meta.ultimaSync > retencao * DIA_MS);
 
-    const resposta = await this.transporte.pull(completo ? null : meta.cursor);
+    // Servidor anterior a uma tabela não a devolve: vale como vazia.
+    const resposta = {
+      ...linhasVazias(),
+      ...(await this.transporte.pull(completo ? null : meta.cursor)),
+    };
     const aplicados = this.armazem.aplicar(resposta);
-    if (completo && meta.cursor !== null) {
+    // `ultimaSync`, não `cursor`: uma migração do app pode zerar só o cursor para pedir tudo de novo.
+    if (completo && meta.ultimaSync !== null) {
       this.armazem.reconciliar(
         Object.fromEntries(
           TABELAS_SYNC.map((t) => [t, (resposta[t] as { id: string }[]).map((l) => l.id)]),

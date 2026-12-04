@@ -77,6 +77,7 @@ abandono em apps de uso pessoal, e abandono é o modo de falha real aqui.
 | Perfil | Nome de exibição, foto ou avatar, configurações |
 | Faculdade | Grade horária do semestre: disciplinas, dias, horários e salas |
 | Widget | Semana corrente na tela inicial do Android, entrada depois da v1 ([ADR-0015](adr/0015-widget-da-semana-no-android.md)) |
+| Afazeres e rotina | Lista simples e checklist diário, sem pontuação, entrados depois da v1 ([ADR-0019](adr/0019-afazeres-e-rotina-fora-dos-itens.md)) |
 | Isolamento | `userId` em toda linha e em toda consulta |
 
 ### Fora
@@ -197,6 +198,11 @@ esforço declarado antes da execução, e não presença passiva na agenda.
 Tarefas (`kind: "task"`) exigem `effort` sempre. Eventos podem ter ou não — treino e sessão de
 estudo têm; dentista não tem.
 
+O que não tem hora marcada nem merece estimativa ("comprar pilha", "beber água") não é item: é
+**afazer** ou **passo da rotina**, entidades à parte, fora da gamificação e do calendário (§5,
+[ADR-0019](adr/0019-afazeres-e-rotina-fora-dos-itens.md)). A regra de cima fica
+intacta: tarefa continua exigindo esforço.
+
 ## 5. Modelo de dados
 
 Tabelas PostgreSQL. O princípio central: **XP e moeda são lançamentos (ledger), não contadores.**
@@ -265,8 +271,8 @@ esse valor, de modo que uma consulta sem filtro retorna vazio em vez de retornar
 uma política por tabela e uma linha no abrir da transação; o modo de falha que ele evita é o único
 irreversível do sistema em termos de privacidade.
 
-**Nenhuma exclusão é física.** Toda linha de `items`, `rewards`, `courses`, `classSlots` e
-`semesters` tem `deletedAt`, e a mesma camada de repositório filtra os excluídos. A exigência vem da
+**Nenhuma exclusão é física.** Toda linha de `items`, `rewards`, `courses`, `classSlots`,
+`semesters`, `todos`, `routineSteps` e `routineChecks` tem `deletedAt`, e a mesma camada de repositório filtra os excluídos. A exigência vem da
 sincronização, não de preferência de estilo: sem tombstone, o servidor não distingue "foi apagado no
 celular" de "ainda não chegou aqui", e o item ressuscita na sincronização seguinte. O efeito
 colateral é uma lixeira, e é a proteção mais barata contra o modo de falha mais comum do sistema —
@@ -478,6 +484,27 @@ sem punição por quebrar.
 Editar a série altera **apenas ocorrências futuras**. Lançamentos de XP passados nunca são
 recalculados, porque foram fatos consumados sob a regra vigente na época.
 
+### Afazeres e rotina
+
+Três tabelas fora de `items` ([ADR-0019](adr/0019-afazeres-e-rotina-fora-dos-itens.md)): não pontuam, não
+aparecem no calendário, não pesam na carga do dia.
+
+```
+todos:         { _id, userId, title, remindAt: Date | null, doneAt: Date | null }
+
+routineSteps:  { _id, userId, title,
+                 time: "07:00" | null,   // hora de parede; null = a qualquer hora
+                 weekdays: 1..127,       // máscara de 7 bits, bit 0 = domingo
+                 notify: Boolean }       // avisar no horário; exige time
+
+routineChecks: { _id, userId, stepId, date }   // "feito neste dia"
+```
+
+`remindAt` é um aviso, não um prazo: passar da hora não muda nada (§4.7). O passo é a regra e a
+marca é o fato: a lista volta desmarcada a cada dia porque a marca vale só para a data dela.
+**Não há índice único em (passo, dia)**: dois aparelhos que marcam offline criam duas linhas, feito
+é existir alguma viva, e desmarcar exclui todas. Excluir um passo exclui as marcas dele.
+
 ### completions
 
 ```
@@ -579,12 +606,14 @@ desenvolvedor, para resolver um problema que a janela deslizante já resolve.
 
 O orçamento é um só para tudo o que o aparelho agenda: os lembretes de item (até cinco por item,
 [ADR-0018](adr/0018-multiplos-lembretes-por-item.md)), o **lembrete de aula** (um aviso X minutos
-antes de cada aula da grade, com a sala) e o **resumo da manhã** (uma notificação diária com o
-que há no dia, que ocupa uma vaga fixa). Itens e aulas disputam por proximidade. Quando não cabe
+antes de cada aula da grade, com a sala), os **avisos de afazer e de rotina** e o **resumo da
+manhã** (uma notificação diária com o que há no dia, que ocupa uma vaga fixa). Todos, menos o
+resumo, disputam por proximidade. A rotina só é agendada para os próximos 3 dias, para não tomar
+o lugar dos compromissos ([ADR-0019](adr/0019-afazeres-e-rotina-fora-dos-itens.md)). Quando não cabe
 tudo, o diagnóstico mostra quantos ficaram de fora e qual é o primeiro. Uma notificação perdida
 custa o compromisso (§2), então o lembrete também precisa permitir agir: o de item pontuável tem
 o botão **Concluir**, que passa pelo fluxo de conclusão da §6.4 no próprio aparelho, offline e
-com o app fechado. Detalhes em [`notificacoes.md`](notificacoes.md).
+com o app fechado; o de afazer e o de rotina têm o mesmo botão, que só marca. Detalhes em [`notificacoes.md`](notificacoes.md).
 
 **Atualizações do app vêm do próprio servidor**
 ([ADR-0013](adr/0013-atualizacoes-do-app-pelo-proprio-servidor.md)). O bundle JS chega sozinho
@@ -813,7 +842,8 @@ nível de risco. A cópia fora da máquina voltou à mesa na F10 e foi recusada:
 servidor, com esse risco aceito ([ADR-0010](adr/0010-backup-sem-copia-externa-com-contas-de-amigos.md)).
 
 ## 7. Telas da v1
-Quatro abas na navegação inferior, mais os fluxos que aparecem por cima delas.
+Quatro abas na navegação inferior, o menu lateral com todas as seções, e os fluxos que aparecem por
+cima delas.
 
 | Tela | Tipo | Responsabilidade |
 |---|---|---|
@@ -821,6 +851,8 @@ Quatro abas na navegação inferior, mais os fluxos que aparecem por cima delas.
 | Calendário | aba | Alterna entre semana e mês; aulas ao fundo, carga de cada dia, arrastar tarefa para agendar |
 | Recompensas | aba | Lista com preço, cooldown, saldo e botão de resgate |
 | Perfil | aba | Identidade e progresso, ver detalhe abaixo |
+| Rotina | pelo menu lateral | Checklist do dia, com a semana corrente na faixa do topo |
+| Afazeres | pelo menu lateral | Lista simples: campo no topo, abertos, concluídos recolhidos |
 | Captura rápida | modal | Criar item em menos de 3 segundos: título, esforço, atributo; observações opcionais |
 | Detalhe do item | modal | Edição completa, recorrência, observações, lembretes, disciplina |
 | Semestre | tela | Cadastro e edição da grade: disciplinas, horários, salas |
@@ -873,6 +905,29 @@ Ao pôr algo num dia cheio — na captura rápida, no detalhe do item ou arrasta
 grade — aparece **só um aviso**. Nada é bloqueado, e o texto informa sem cobrar (§4.7). O
 Compasso não decide pela pessoa nem sugere para onde mover: isso seria "encaixar tarefa", que
 fica para outra entrega.
+
+### Menu lateral
+
+Painel que desliza da esquerda, aberto pelo botão no cabeçalho das abas ou arrastando da borda. No
+Android com navegação por gestos a borda pertence ao sistema, então o botão é o caminho garantido.
+Fecha no véu, arrastando de volta ou pelo voltar do aparelho. Lista todas as seções, com o andamento
+da rotina do dia e quantos afazeres estão abertos, e dá acesso direto a Semestre, Lixeira e
+Configurações. **Convive com as abas**: Hoje e Calendário, que se abrem dezenas de vezes por dia,
+continuam a um toque ([ADR-0019](adr/0019-afazeres-e-rotina-fora-dos-itens.md)).
+
+### Rotina
+
+Os passos do dia em ordem de horário, os sem horário no fim. Tocar na caixa marca; tocar no texto
+edita. A faixa do topo tem os sete dias da semana corrente: os passados ainda podem ser marcados, os
+futuros são só consulta. O botão "+" nesta tela cria um passo. O cabeçalho diz "3 de 7" e para por
+aí: não há sequência, porcentagem nem aviso do que ficou por fazer (§1, §4.7).
+
+### Afazeres
+
+O campo de criar fica sempre no topo, e o Enter mantém o foco para registrar várias coisas em
+sequência. Concluir tira da lista com um "desfazer" à mão; os concluídos ficam recolhidos e podem
+ser limpos de uma vez. Excluídos vão para a Lixeira, como os itens. A linha não usa o cartão dourado
+do item pontuável, para "marcar" aqui não parecer que vale pontos.
 
 ### Widget da semana
 
@@ -977,6 +1032,8 @@ acessível de qualquer aba, não uma tela para onde é preciso navegar.
 | `userId` em tudo desde a v1 | Adicionar quando surgir o segundo usuário | Retrofitar chave de tenant exige migração e auditoria de toda query; a esquecida vaza dado alheio |
 | Filtro por `userId` na camada de repositório | Filtrar em cada endpoint | Disciplina manual falha uma vez só, e o custo dessa vez é vazamento entre contas |
 | Avatar em arquivo no disco | Base64 na tabela, `bytea`, object storage | Uma imagem por conta e poucas contas; um volume no disco basta |
+| Afazeres e rotina em tabelas próprias | Tarefa sem esforço; série de itens | Mantém o invariante "tarefa exige esforço" e não enche o calendário; ver [ADR-0019](adr/0019-afazeres-e-rotina-fora-dos-itens.md) |
+| Menu lateral além das abas | Trocar as abas por ele; mais abas | Acomoda as seções novas sem tirar Hoje e Calendário de um toque |
 | Progresso dentro do Perfil | Aba separada de estatísticas | Cinco abas sem ganho de informação; o cabeçalho de identidade já contextualiza o radar |
 | Lembretes como lista na linha do item, com o campo antigo de espelho | Tabela `item_reminders`; dois campos independentes; trocar o campo e exigir atualização | Até 5 inteiros não pagam uma tabela sincronizada, e versões antigas do app seguem funcionando; ver [ADR-0018](adr/0018-multiplos-lembretes-por-item.md) |
 | Grade acadêmica fora de `items` | Aulas como itens recorrentes | Evita materializar ~400 ocorrências por semestre e trazer RRULE para a v1; aula não é tarefa |

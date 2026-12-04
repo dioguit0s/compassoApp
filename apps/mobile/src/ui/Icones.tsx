@@ -217,6 +217,31 @@ export function Emblema({
   );
 }
 
+/** Três fios: abre o menu lateral. */
+export function Menu({ cor, tamanho = 22 }: { cor: string; tamanho?: number }) {
+  return (
+    <Svg width={tamanho} height={tamanho} viewBox="0 0 24 24">
+      <Path d="M4 7h16M4 12h16M4 17h10" stroke={cor} strokeWidth={1.8} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+/** Sino: o passo ou o afazer avisa. */
+export function Sino({ cor, tamanho = 12 }: { cor: string; tamanho?: number }) {
+  return (
+    <Svg width={tamanho} height={tamanho} viewBox="0 0 16 16">
+      <Path
+        d="M3 11.5h10c-1.2-1-1.6-2.2-1.6-4.6C11.4 4.6 10 3 8 3S4.6 4.6 4.6 6.9C4.6 9.3 4.2 10.5 3 11.5ZM6.6 13.6h2.8M8 3V1.6"
+        stroke={cor}
+        strokeWidth={1.3}
+        fill="none"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
+
 export function Mais({ cor, tamanho = 24 }: { cor: string; tamanho?: number }) {
   return (
     <Svg width={tamanho} height={tamanho} viewBox="0 0 24 24">

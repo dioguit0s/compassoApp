@@ -46,6 +46,9 @@ const tabelas = [
   tabelasLocais.classExceptions,
   tabelasLocais.rewards,
   tabelasLocais.redemptions,
+  tabelasLocais.todos,
+  tabelasLocais.routineSteps,
+  tabelasLocais.routineChecks,
   tabelasLocais.metadados,
   tabelasLocais.perfil,
 ];

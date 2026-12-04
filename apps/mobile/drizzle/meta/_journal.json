@@ -71,6 +71,13 @@
       "when": 1791847515742,
       "tag": "0009_lembretes_multiplos",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796337912006,
+      "tag": "0010_afazeres_e_rotina",
+      "breakpoints": true
     }
   ]
 }

@@ -8,7 +8,22 @@ mova o registro para o PR/commit correspondente.
 
 ---
 
-## Tarefa atual — carga, lembretes múltiplos, observações e notificações (2026-10-12)
+## Tarefa atual — menu lateral, rotina e afazeres (2026-12-03)
+
+Decisões do usuário: menu convive com as abas; rotina é checklist por dia da semana; nenhum dos dois
+pontua; afazer com data/hora e passo com horário podem avisar. Minhas: tabelas próprias fora de
+`items` (ADR-0019); rotina agendada só para 3 dias; a migração do app zera o cursor do sync.
+
+- [x] 1. Dados e sync: core, API (0021 e 0022), app (0010), testes
+- [x] 2. Menu lateral e botão nos cabeçalhos
+- [x] 3. Telas Rotina e Afazeres, folhas de edição, Lixeira
+- [x] 4. Avisos com "Concluir", ADR-0019, especificação, roadmap e docs
+- [x] 5. `npm run verificar`, revisar o diff, telas no emulador pelo Expo Go (sem notificações, que ele
+      não tem)
+- [ ] 6. **Usuário:** merge na `main` (API antes do app), testar os avisos no aparelho real
+
+
+## Tarefa anterior — carga, lembretes múltiplos, observações e notificações (2026-10-12)
 
 Branch `ccr-f162527c-tvzehd`, um commit por tarefa. Decisões tomadas por mim onde o pedido
 deixava em aberto (a confirmar com o usuário): sync compatível pela saída (a), sem atualização

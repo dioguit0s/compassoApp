@@ -78,7 +78,7 @@ export default function Raiz() {
   }, [success]);
 
   // Tocar num lembrete abre o detalhe do item (ou da ocorrência); no de aula, a aula daquele
-  // dia; no resumo da manhã, a aba Hoje, que é onde o app já abre.
+  // dia; no de afazer ou de rotina, a seção; no resumo da manhã, a aba Hoje, que é onde o app já abre.
   useEffect(() => {
     // Só com o Stack montado (banco migrado e fontes prontas): antes disso não há onde navegar.
     if (!success || !fontesProntas || !resposta) return;
@@ -87,6 +87,10 @@ export default function Raiz() {
     const dados = resposta.notification.request.content.data as DadosDaNotificacao;
     if (dados?.tipo === 'aula' && dados.slotId && dados.dia) {
       router.push({ pathname: '/aula', params: { slotId: dados.slotId, dia: dados.dia } });
+      return;
+    }
+    if (dados?.tipo === 'afazer' || dados?.tipo === 'rotina') {
+      router.navigate(dados.tipo === 'afazer' ? '/afazeres' : '/rotina');
       return;
     }
     if (!dados?.itemId) return;
@@ -145,6 +149,8 @@ export default function Raiz() {
               />
               <Stack.Screen name="aula" options={folha} />
               <Stack.Screen name="recompensa" options={folha} />
+              <Stack.Screen name="passo" options={folha} />
+              <Stack.Screen name="afazer" options={folha} />
             </Stack>
           </ProvedorDeAtualizacao>
         </ProvedorDeAvisos>

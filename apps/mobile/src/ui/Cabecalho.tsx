@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import {
   Platform,
@@ -16,10 +16,11 @@ import { Texto } from './Texto';
 
 /**
  * Cabeçalho das telas internas: "← Calendário" e o título em capitulares. `corTopo` é a faixa
- * na cor da disciplina.
+ * na cor da disciplina. Quem abre a tela por outro caminho (o menu lateral) diz de onde veio no
+ * parâmetro `origem`, que vale no lugar de `voltar`.
  */
 export function CabecalhoInterno({
-  voltar,
+  voltar: voltarPadrao,
   titulo,
   subtitulo,
   corTopo,
@@ -31,6 +32,8 @@ export function CabecalhoInterno({
 }) {
   const tema = useTema();
   const router = useRouter();
+  const { origem } = useLocalSearchParams<{ origem?: string }>();
+  const voltar = origem ?? voltarPadrao;
   const { top } = useSafeAreaInsets();
   return (
     <View

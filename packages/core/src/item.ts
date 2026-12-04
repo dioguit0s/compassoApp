@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { esquemaAfazer, type AfazerWire } from './afazeres';
 import { ATRIBUTOS, ESFORCOS } from './atributos';
 import {
   esquemaDisciplina,
@@ -19,6 +20,7 @@ import {
 } from './ledger';
 import { MAX_LEMBRETES, MAX_MINUTOS_DE_LEMBRETE } from './lembretes';
 import { esquemaOcorrencia, type OcorrenciaWire } from './ocorrencia';
+import { esquemaMarca, esquemaPasso, type MarcaWire, type PassoWire } from './rotina';
 import { validarRRule } from './rrule';
 
 /**
@@ -140,7 +142,8 @@ export function violacoesDeInvariante(item: {
 
 /**
  * Tabelas sincronizadas, NA ORDEM de aplicação no push: quem é referenciado vem antes de quem
- * referencia (semestre → disciplina → horário → exceção; disciplina → item → desvio).
+ * referencia (semestre → disciplina → horário → exceção; disciplina → item → desvio;
+ * passo da rotina → marca).
  */
 export const TABELAS_SYNC = [
   'semestres',
@@ -148,6 +151,9 @@ export const TABELAS_SYNC = [
   'horarios',
   'excecoes',
   'recompensas',
+  'afazeres',
+  'passos',
+  'marcas',
   'itens',
   'ocorrencias',
   'conclusoes',
@@ -160,6 +166,9 @@ export const ESQUEMAS_SYNC = {
   horarios: esquemaHorario,
   excecoes: esquemaExcecao,
   recompensas: esquemaRecompensa,
+  afazeres: esquemaAfazer,
+  passos: esquemaPasso,
+  marcas: esquemaMarca,
   itens: esquemaItem,
   ocorrencias: esquemaOcorrencia,
   conclusoes: esquemaConclusao,
@@ -171,6 +180,10 @@ export interface LinhasSync {
   horarios: HorarioWire[];
   excecoes: ExcecaoWire[];
   recompensas: RecompensaWire[];
+  /** Lista simples e rotina (ADR-0019): fora de `itens`, sem pontuação. */
+  afazeres: AfazerWire[];
+  passos: PassoWire[];
+  marcas: MarcaWire[];
   itens: ItemWire[];
   ocorrencias: OcorrenciaWire[];
   /** Eventos de conclusão (append-only, só inserção). */
@@ -184,6 +197,9 @@ export function linhasVazias(): LinhasSync {
     horarios: [],
     excecoes: [],
     recompensas: [],
+    afazeres: [],
+    passos: [],
+    marcas: [],
     itens: [],
     ocorrencias: [],
     conclusoes: [],
@@ -197,6 +213,9 @@ export const esquemaPush = z.object({
   horarios: lista(esquemaHorario),
   excecoes: lista(esquemaExcecao),
   recompensas: lista(esquemaRecompensa),
+  afazeres: lista(esquemaAfazer),
+  passos: lista(esquemaPasso),
+  marcas: lista(esquemaMarca),
   itens: lista(esquemaItem),
   ocorrencias: lista(esquemaOcorrencia),
   conclusoes: lista(esquemaConclusao),

@@ -5,9 +5,12 @@ import {
   disparoDoResumo,
   formatarDiaCurto,
   HORIZONTE_NOTIFICACOES_DIAS,
+  HORIZONTE_ROTINA_DIAS,
   instanteDoDisparo,
   intervaloDosDias,
   listarDisparos,
+  listarDisparosDaRotina,
+  listarDisparosDeAfazeres,
   listarDisparosDeAulas,
   nomeCurtoDoDia,
   planejarReagendamento,
@@ -37,7 +40,8 @@ import { atualizarWidget } from './widget';
  * sync) e numa tarefa periódica de background.
  *
  * Além dos lembretes de item entram o lembrete de aula e o resumo da manhã (preferências do
- * aparelho), todos no mesmo orçamento. Lembrete de item pontuável tem o botão "Concluir": a
+ * aparelho) e os avisos de afazer e de rotina (ADR-0019), todos no mesmo orçamento. Lembrete de
+ * item pontuável, de afazer e de rotina tem o botão "Concluir": a
  * conclusão passa pelo mesmo `repositorio.concluir` da tela (ADR-0006) — grava no SQLite na
  * hora, offline e com o app fechado, e sincroniza quando der.
  *
@@ -59,7 +63,7 @@ const BackgroundTask: typeof BackgroundTaskT = NO_EXPO_GO ? null! : require('exp
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 export const CANAL_LEMBRETES = 'lembretes';
-/** Categoria das notificações de item pontuável: a que tem o botão "Concluir". */
+/** Categoria das notificações com o botão "Concluir": item pontuável, afazer e rotina. */
 export const CATEGORIA_CONCLUIVEL = 'compasso-concluivel';
 export const ACAO_CONCLUIR = 'concluir';
 const TAREFA_BACKGROUND = 'compasso-reagendar';
@@ -71,6 +75,7 @@ export interface DadosDaNotificacao {
   itemId?: string | null;
   ocorrencia?: string | null;
   slotId?: string | null;
+  refId?: string | null;
   dia?: string | null;
 }
 const DIA_MS = 86_400_000;
@@ -164,8 +169,8 @@ export function planoAtual(agora: Date = new Date()): PlanoDeNotificacoes {
   );
   const disparos = listarDisparos(entradas, agora, corpoDoLembrete);
   const grade = repositorio.grade();
+  const hoje = diaDe(agora);
   if (prefs.aulaMinutos !== null) {
-    const hoje = diaDe(agora);
     const aulas: Aula[] = [];
     for (let i = 0; i <= HORIZONTE_NOTIFICACOES_DIAS; i++) {
       aulas.push(...aulasDoDia(grade, somarDias(hoje, i)));
@@ -177,6 +182,9 @@ export function planoAtual(agora: Date = new Date()): PlanoDeNotificacoes {
       }),
     );
   }
+  disparos.push(...listarDisparosDeAfazeres(repositorio.consultaAfazeres().all(), agora));
+  const rotina = repositorio.consultasDaRotina(hoje, somarDias(hoje, HORIZONTE_ROTINA_DIAS - 1));
+  disparos.push(...listarDisparosDaRotina(rotina.passos.all(), rotina.marcas.all(), agora));
   const resumo = prefs.resumoHora
     ? disparoDoResumo(agora, prefs.resumoHora, (dia) => {
         const { de, ate } = intervaloDosDias(dia, dia);
@@ -250,6 +258,7 @@ async function executarReagendamento(): Promise<number> {
           itemId: d.itemId,
           ocorrencia: d.ocorrencia,
           slotId: d.slotId,
+          refId: d.refId ?? null,
           dia: d.dia,
         } satisfies DadosDaNotificacao,
         ...(d.concluivel ? { categoryIdentifier: CATEGORIA_CONCLUIVEL } : {}),
@@ -277,17 +286,23 @@ const TABELAS_DO_WIDGET = new Set([
   'class_exceptions',
 ]);
 
+/** Afazeres e rotina avisam, mas não aparecem no widget. */
+const TABELAS_SO_DE_AVISO = new Set(['todos', 'routine_steps', 'routine_checks']);
+
 /**
- * Reagenda depois de qualquer escrita na agenda ou na grade — edição local, conclusão ou dado
+ * Reagenda depois de qualquer escrita na agenda, na grade, nos afazeres ou na rotina — edição local, conclusão ou dado
  * vindo do sync — com um pequeno atraso para agrupar escritas em sequência. A grade entra por
- * causa do lembrete de aula e do resumo da manhã. Pelo mesmo caminho, redesenha o widget da
- * semana.
+ * causa do lembrete de aula e do resumo da manhã. Pelo mesmo caminho, o que aparece no widget da
+ * semana o redesenha.
  */
 export function observarMudancas(): () => void {
   const sub = addDatabaseChangeListener((e) => {
-    if (!TABELAS_DO_WIDGET.has(e.tableName)) return;
-    if (widgetPendente) clearTimeout(widgetPendente);
-    widgetPendente = setTimeout(() => void atualizarWidget(), 1500);
+    const noWidget = TABELAS_DO_WIDGET.has(e.tableName);
+    if (!noWidget && !TABELAS_SO_DE_AVISO.has(e.tableName)) return;
+    if (noWidget) {
+      if (widgetPendente) clearTimeout(widgetPendente);
+      widgetPendente = setTimeout(() => void atualizarWidget(), 1500);
+    }
     if (pendente) clearTimeout(pendente);
     pendente = setTimeout(() => void reagendar(), 1500);
   });
@@ -310,8 +325,8 @@ if (!NO_EXPO_GO) {
 }
 
 /**
- * "Concluir" tocado na notificação. É o mesmo `repositorio.concluir` da lista (ADR-0006): grava
- * o evento de conclusão no SQLite, sem rede, e é idempotente — a resposta pode chegar duas vezes
+ * "Concluir" tocado na notificação. É o mesmo caminho da lista. Em item, `repositorio.concluir`
+ * (ADR-0006): grava o evento de conclusão no SQLite, sem rede, e é idempotente — a resposta pode chegar duas vezes
  * (pelo listener, com o app vivo, e pela tarefa de background) e a segunda não faz nada.
  */
 export async function concluirPelaNotificacao(
@@ -319,11 +334,15 @@ export async function concluirPelaNotificacao(
 ): Promise<void> {
   const pedido = resposta.notification?.request;
   const dados = pedido?.content?.data as DadosDaNotificacao | undefined;
-  if (!pedido || !dados?.itemId) return;
+  if (!pedido || !dados) return;
   try {
-    repositorio.concluir(dados.itemId, dados.ocorrencia ?? null);
+    if (dados.tipo === 'afazer' && dados.refId) repositorio.concluirAfazer(dados.refId);
+    else if (dados.tipo === 'rotina' && dados.refId && dados.dia)
+      repositorio.marcarPasso(dados.refId, dados.dia);
+    else if (dados.itemId) repositorio.concluir(dados.itemId, dados.ocorrencia ?? null);
+    else return;
   } catch {
-    // Item excluído, ou ocorrência que deixou de existir: não há o que concluir. O lembrete sai
+    // Item ou passo excluído, ou ocorrência que deixou de existir: não há o que concluir. O lembrete sai
     // da bandeja do mesmo jeito.
   }
   await Notifications.dismissNotificationAsync(pedido.identifier).catch(() => {});

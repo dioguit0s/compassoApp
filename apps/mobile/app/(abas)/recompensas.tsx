@@ -20,6 +20,7 @@ import { FOLGA_DO_FAB, useTema } from '../../src/tema';
 import { Botao, Secao } from '../../src/ui/Campos';
 import { useAlerta } from '../../src/ui/Dialogo';
 import { Moeda } from '../../src/ui/Icones';
+import { BotaoMenu } from '../../src/ui/MenuLateral';
 import { Texto } from '../../src/ui/Texto';
 import { moedas } from '../../src/texto';
 
@@ -96,7 +97,14 @@ export default function Recompensas() {
         ]}
       >
         <View style={estilos.linha}>
-          <Texto cinzel style={{ fontSize: 20, fontWeight: '700' }}>
+          <BotaoMenu />
+          <Texto
+            cinzel
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.6}
+            style={{ fontSize: 20, fontWeight: '700', flex: 1 }}
+          >
             Recompensas
           </Texto>
           <Pressable

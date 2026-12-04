@@ -22,7 +22,7 @@ Estas vêm da especificação (§4 e §7) e são o motivo de várias escolhas at
 4. **Captura em menos de 3 segundos.** O botão `+` é acessível de qualquer aba, a um toque.
 5. **Séries sempre perguntam o alcance** ao editar/excluir: "só esta" ou "esta e as futuras".
 6. **Offline é normal, não erro.** Indicadores de "sem rede" são informativos, discretos.
-7. **Quatro abas, não cinco.** Semestre fica no cabeçalho do Calendário; configurações ficam no Perfil.
+7. **Quatro abas, não cinco.** Semestre fica no cabeçalho do Calendário; configurações ficam no Perfil. O menu lateral reúne todas as seções, incluindo Rotina e Afazeres (ADR-0019).
 8. **Não existe nível global**, só nível por atributo.
 
 ## 2. Design system — "Compasso em códice" (redesign, `feat/redesign`)
