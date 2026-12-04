@@ -71,12 +71,18 @@ import {
   itemOccurrences,
   items,
   metadados,
+  routineChecks,
+  routineSteps,
   semesters,
+  todos,
+  type AfazerLocal,
   type DisciplinaLocal,
   type ExcecaoLocal,
   type HorarioLocal,
   type ItemLocal,
+  type MarcaLocal,
   type OcorrenciaLocal,
+  type PassoLocal,
   type RecompensaLocal,
   type SemestreLocal,
 } from './schema';
@@ -1186,6 +1192,155 @@ export class RepositorioLocal implements ArmazemLocal {
     );
   }
 
+  // ---- afazeres (ADR-0019) --------------------------------------------------------------------
+
+  criarAfazer(title: string, remindAt: Date | null = null): AfazerLocal {
+    return this.gravarGrade<AfazerLocal>('afazeres', {
+      title: title.trim(),
+      remindAt,
+      doneAt: null,
+    });
+  }
+
+  editarAfazer(id: string, m: { title?: string; remindAt?: Date | null }): AfazerLocal {
+    return this.editarGrade<AfazerLocal>('afazeres', id, {
+      ...m,
+      ...(m.title === undefined ? {} : { title: m.title.trim() }),
+    });
+  }
+
+  /** Idempotente: concluir o já concluído mantém a data da primeira vez. */
+  concluirAfazer(id: string, feito = true): void {
+    const atual = this.obterAfazer(id);
+    if (!atual || (atual.doneAt !== null) === feito) return;
+    this.editarGrade<AfazerLocal>('afazeres', id, {
+      doneAt: feito ? new Date(this.agora()) : null,
+    });
+  }
+
+  excluirAfazeres(ids: string[]): void {
+    this.db.transaction(() => this.excluirGrade('afazeres', ids));
+  }
+
+  /** Desfazer da exclusão e Lixeira: anula o tombstone, offline. */
+  restaurarAfazeres(ids: string[]): void {
+    this.db.transaction(() => {
+      for (const id of ids) {
+        const atual = this.db.select().from(todos).where(eq(todos.id, id)).get();
+        if (!atual?.deletedAt) continue;
+        this.db
+          .update(todos)
+          .set({ deletedAt: null, updatedAt: this.carimbo(atual.updatedAt), dirty: true })
+          .where(eq(todos.id, id))
+          .run();
+      }
+    });
+  }
+
+  obterAfazer(id: string): AfazerLocal | undefined {
+    return this.db
+      .select()
+      .from(todos)
+      .where(and(eq(todos.id, id), isNull(todos.deletedAt)))
+      .get();
+  }
+
+  consultaAfazeres() {
+    return this.db.select().from(todos).where(isNull(todos.deletedAt));
+  }
+
+  consultaAfazeresExcluidos() {
+    return this.db
+      .select()
+      .from(todos)
+      .where(isNotNull(todos.deletedAt))
+      .orderBy(desc(todos.deletedAt));
+  }
+
+  // ---- rotina (ADR-0019) ----------------------------------------------------------------------
+
+  criarPasso(dados: Pick<PassoLocal, 'title' | 'time' | 'weekdays' | 'notify'>): PassoLocal {
+    return this.gravarGrade<PassoLocal>('passos', { ...dados, title: dados.title.trim() });
+  }
+
+  editarPasso(
+    id: string,
+    m: Partial<Pick<PassoLocal, 'title' | 'time' | 'weekdays' | 'notify'>>,
+  ): PassoLocal {
+    return this.editarGrade<PassoLocal>('passos', id, {
+      ...m,
+      ...(m.title === undefined ? {} : { title: m.title.trim() }),
+    });
+  }
+
+  /** O passo sai de todos os dias, com as marcas dele. */
+  excluirPasso(id: string): void {
+    this.db.transaction(() => {
+      const marcas = this.db
+        .select({ id: routineChecks.id })
+        .from(routineChecks)
+        .where(and(eq(routineChecks.stepId, id), isNull(routineChecks.deletedAt)))
+        .all();
+      this.excluirGrade(
+        'marcas',
+        marcas.map((m) => m.id),
+      );
+      this.excluirGrade('passos', [id]);
+    });
+  }
+
+  /** Marca ou desmarca o passo num dia. Idempotente; desmarcar exclui todas as marcas do dia. */
+  marcarPasso(stepId: string, date: Dia, feito = true): void {
+    this.db.transaction(() => {
+      const vivas = this.db
+        .select({ id: routineChecks.id })
+        .from(routineChecks)
+        .where(
+          and(
+            eq(routineChecks.stepId, stepId),
+            eq(routineChecks.date, date),
+            isNull(routineChecks.deletedAt),
+          ),
+        )
+        .all();
+      if (!feito) {
+        this.excluirGrade(
+          'marcas',
+          vivas.map((m) => m.id),
+        );
+        return;
+      }
+      if (vivas.length) return;
+      if (!this.obterPasso(stepId)) throw new ErroDeValidacao(['passo não encontrado']);
+      this.gravarGrade<MarcaLocal>('marcas', { stepId, date });
+    });
+  }
+
+  obterPasso(id: string): PassoLocal | undefined {
+    return this.db
+      .select()
+      .from(routineSteps)
+      .where(and(eq(routineSteps.id, id), isNull(routineSteps.deletedAt)))
+      .get();
+  }
+
+  /** Passos vivos e as marcas dos dias `[de, ate]`. */
+  consultasDaRotina(de: Dia, ate: Dia) {
+    return {
+      passos: this.db.select().from(routineSteps).where(isNull(routineSteps.deletedAt)),
+      marcas: this.db
+        .select()
+        .from(routineChecks)
+        .where(
+          and(
+            isNull(routineChecks.deletedAt),
+            gte(routineChecks.date, de),
+            lte(routineChecks.date, ate),
+          ),
+        ),
+    };
+  }
+
   // ---- lado local da sincronização ---------------------------------------------------------
 
   sujos(): Linhas {
@@ -1410,14 +1565,20 @@ export class RepositorioLocal implements ArmazemLocal {
   }
 }
 
-/** Tabelas de LWW por id com tombstone e sem regra especial no aparelho: grade e recompensas. */
-type TabelaGrade = 'semestres' | 'disciplinas' | 'horarios' | 'excecoes' | 'recompensas';
+/**
+ * Tabelas de LWW por id com tombstone e sem regra especial no aparelho: grade, recompensas,
+ * afazeres e rotina.
+ */
+type TabelaGrade = keyof typeof TABELAS_GRADE;
 const TABELAS_DA_GRADE: TabelaGrade[] = [
   'semestres',
   'disciplinas',
   'horarios',
   'excecoes',
   'recompensas',
+  'afazeres',
+  'passos',
+  'marcas',
 ];
 const TABELAS_GRADE = {
   semestres: semesters,
@@ -1425,6 +1586,9 @@ const TABELAS_GRADE = {
   horarios: classSlots,
   excecoes: classExceptions,
   recompensas: rewards,
+  afazeres: todos,
+  passos: routineSteps,
+  marcas: routineChecks,
 } as const;
 
 function tabelaLocal(tabela: Exclude<TabelaSync, 'conclusoes'>) {
@@ -1457,6 +1621,8 @@ function wireParaConclusao(c: ConclusaoWire) {
 export type { LancamentoWire, MoedaWire };
 
 const CARIMBOS = ['deletedAt', 'createdAt', 'updatedAt'] as const;
+/** Instantes que só algumas tabelas têm (afazeres): convertidos quando a linha os traz. */
+const INSTANTES = ['remindAt', 'doneAt'] as const;
 
 /** Linha local da grade → transporte: carimbos Date → ISO; `dirty` sai. */
 function linhaParaWire(l: Record<string, unknown>): Record<string, unknown> {
@@ -1465,12 +1631,16 @@ function linhaParaWire(l: Record<string, unknown>): Record<string, unknown> {
     const v = resto[c];
     resto[c] = v instanceof Date ? v.toISOString() : (v ?? null);
   }
+  for (const c of INSTANTES) {
+    if (resto[c] instanceof Date) resto[c] = resto[c].toISOString();
+  }
   return resto;
 }
 
 function wireParaLinha(w: Record<string, unknown>): Record<string, unknown> {
   const l = { ...w };
   for (const c of CARIMBOS) l[c] = w[c] ? new Date(w[c] as string) : null;
+  for (const c of INSTANTES) if (typeof w[c] === 'string') l[c] = new Date(w[c]);
   return l;
 }
 

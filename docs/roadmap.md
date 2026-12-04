@@ -498,6 +498,30 @@ início do quadrimestre. ⏳ Implementado; falta a validação no aparelho.
 
 ---
 
+### Menu lateral, rotina e afazeres — fora das fases
+
+Pedido do autor em 2026-12-03 ([ADR-0019](adr/0019-afazeres-e-rotina-fora-dos-itens.md)).
+
+- Core, API e app: tabelas `todos`, `routineSteps` e `routineChecks`, sincronizadas pelo caminho
+  genérico das recompensas. Migrações 0021 e 0022 (API) e 0010 (app), que também zera o cursor do
+  sync para um aparelho atualizado depois receber o que já existe.
+- Menu lateral além das quatro abas, com todas as seções, Semestre, Lixeira e Configurações.
+- Rotina: checklist por dia da semana, com horário opcional, que volta desmarcado a cada dia.
+- Afazeres: lista simples, com aviso opcional em data e hora. Entra na Lixeira.
+- Nenhum dos dois pontua, aparece no calendário ou pesa na carga do dia.
+- Avisos no mesmo orçamento de 60, com "Concluir" na notificação; a rotina só nos próximos 3 dias.
+- Só JS no app: sem APK novo e sem atualização obrigatória.
+
+Fora: sequência (streak), XP por rotina, afazer no calendário, afazeres pela Luna, ordenar à mão,
+subtarefas e várias listas.
+
+**Critério de saída:** um passo com aviso às 7h dispara no aparelho e é marcado pelo "Concluir" da
+notificação; no dia seguinte ele volta desmarcado; um afazer criado offline aparece no segundo
+aparelho depois do sync. ⏳ Implementado; falta a validação no aparelho. **Ordem do deploy:** migrar a
+API (0021 e 0022) antes de publicar o app.
+
+---
+
 ### Notificações que permitem agir — fora das fases
 
 Pedido do autor em 2026-10-12, extensão da F4 (especificação §6.2, `notificacoes.md`).

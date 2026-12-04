@@ -59,7 +59,10 @@ import {
   items,
   redemptions,
   rewards,
+  routineChecks,
+  routineSteps,
   semesters,
+  todos,
   users,
   xpEntries,
 } from './schema';
@@ -214,14 +217,17 @@ function simplesNoIntervalo(de: Date, ate: Date) {
   return or(tarefa, evento);
 }
 
-/** Tabelas de LWW por id com tombstone e pai opcional: a grade e as recompensas. */
-type TabelaGrade = 'semestres' | 'disciplinas' | 'horarios' | 'excecoes' | 'recompensas';
+/** Tabelas de LWW por id com tombstone e pai opcional: grade, recompensas, afazeres e rotina. */
+type TabelaGrade = keyof typeof GRADE;
 export const TABELAS_DA_GRADE: TabelaGrade[] = [
   'semestres',
   'disciplinas',
   'horarios',
   'excecoes',
   'recompensas',
+  'afazeres',
+  'passos',
+  'marcas',
 ];
 
 /** Cada tabela da grade, e a tabela-pai que precisa existir (na mesma conta) para a linha entrar. */
@@ -231,23 +237,30 @@ const GRADE = {
   horarios: { tabela: classSlots, pai: { tabela: courses, coluna: 'courseId' as const } },
   excecoes: { tabela: classExceptions, pai: { tabela: classSlots, coluna: 'slotId' as const } },
   recompensas: { tabela: rewards, pai: null },
+  afazeres: { tabela: todos, pai: null },
+  passos: { tabela: routineSteps, pai: null },
+  marcas: { tabela: routineChecks, pai: { tabela: routineSteps, coluna: 'stepId' as const } },
 };
 const conflitoGrade = Object.fromEntries(
   TABELAS_DA_GRADE.map((t) => [t, colunasDoConflito(GRADE[t].tabela as never, ['id'])]),
 ) as Record<TabelaGrade, Record<string, unknown>>;
 
 const CARIMBOS = ['deletedAt', 'createdAt', 'updatedAt'] as const;
+/** Instantes que só algumas tabelas têm (afazeres): convertidos quando a linha os traz. */
+const INSTANTES = ['remindAt', 'doneAt'] as const;
 
 function gradeParaWire(l: Record<string, unknown>): Record<string, unknown> {
   const { userId: _u, serverUpdatedAt: _s, ...resto } = l;
   for (const c of CARIMBOS)
     resto[c] = resto[c] instanceof Date ? (resto[c] as Date).toISOString() : null;
+  for (const c of INSTANTES) if (resto[c] instanceof Date) resto[c] = resto[c].toISOString();
   return resto;
 }
 
 function wireParaGrade(w: Record<string, unknown>, userId: string): Record<string, unknown> {
   const l: Record<string, unknown> = { ...w, userId };
   for (const c of CARIMBOS) l[c] = w[c] ? new Date(w[c] as string) : null;
+  for (const c of INSTANTES) if (typeof w[c] === 'string') l[c] = new Date(w[c]);
   return l;
 }
 

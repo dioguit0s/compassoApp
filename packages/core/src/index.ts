@@ -1,3 +1,4 @@
+export * from './afazeres';
 export * from './agenda';
 export * from './agendamento';
 export * from './atributos';
@@ -16,6 +17,7 @@ export * from './notas';
 export * from './notificacoes';
 export * from './ocorrencia';
 export * from './projecao';
+export * from './rotina';
 export * from './rrule';
 export * from './rruleTexto';
 export * from './semana';

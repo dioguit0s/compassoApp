@@ -24,6 +24,9 @@ export function rotasDeSync(config: Config) {
       const horarios = await r.grade.aplicarPush('horarios', d.horarios);
       const excecoes = await r.grade.aplicarPush('excecoes', d.excecoes);
       const recompensas = await r.grade.aplicarPush('recompensas', d.recompensas);
+      const afazeres = await r.grade.aplicarPush('afazeres', d.afazeres);
+      const passos = await r.grade.aplicarPush('passos', d.passos);
+      const marcas = await r.grade.aplicarPush('marcas', d.marcas);
       const itens = await r.itens.aplicarPush(d.itens);
       const ocorrencias = await r.ocorrencias.aplicarPush(d.ocorrencias);
       // Depois de itens e desvios: o evento de conclusão enxerga o item já atualizado.
@@ -42,6 +45,9 @@ export function rotasDeSync(config: Config) {
         horarios,
         excecoes,
         recompensas,
+        afazeres,
+        passos,
+        marcas,
         itens,
         ocorrencias,
         conclusoes: { aplicados, ignorados },

@@ -148,6 +148,20 @@
       "when": 1791847552954,
       "tag": "0020_lembretes_multiplos",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796337899955,
+      "tag": "0021_afazeres_e_rotina",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796337904965,
+      "tag": "0022_afazeres_e_rotina_grants",
+      "breakpoints": true
     }
   ]
 }
