@@ -213,6 +213,11 @@ export default function Configuracoes() {
             aoTocar={() => router.push('/lixeira')}
           />
           <LinhaDeLista
+            rotulo="Agendas do Google"
+            dica="sincronizadas"
+            aoTocar={() => router.push('/agendas')}
+          />
+          <LinhaDeLista
             rotulo="Importar calendário (.ics)"
             aoTocar={() => router.push('/importar')}
           />

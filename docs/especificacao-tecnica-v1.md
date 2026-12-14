@@ -57,8 +57,13 @@ abandono em apps de uso pessoal, e abandono é o modo de falha real aqui.
   custa o compromisso. Comportamento offline correto vira requisito. A proteção do dado é resolvida
   principalmente pelo próprio desenho — cópia completa em cada aparelho e lixeira de 30 dias — com
   um dump diário cobrindo o resto, sem cerimônia de infraestrutura.
+  Depois da v1, a única exceção são agendas que não são do usuário (a do serviço): elas entram só
+  para leitura, pelo link iCal ([ADR-0020](adr/0020-agendas-do-google-por-link-ical.md)).
 - **Não-objetivos da v1:** colaboração, sincronização contínua com calendários externos, convites e
   participantes, relatórios exportáveis, versão web, temas, notificações push vindas do servidor.
+  Depois da v1, a sincronização com calendários externos entrou só na forma estreita do
+  [ADR-0020](adr/0020-agendas-do-google-por-link-ical.md): só leitura, da agenda do Google para o
+  Compasso, pelo link iCal secreto. Bidirecional continua fora.
 
 ## 3. Escopo da v1
 
@@ -70,6 +75,7 @@ abandono em apps de uso pessoal, e abandono é o modo de falha real aqui.
 | Calendário | Visões de semana e mês (o dia corrente fica na aba Hoje); eventos de dia inteiro e de vários dias |
 | Recorrência | Diária, semanal, mensal e anual, com exceções por ocorrência |
 | Migração | Importação única de arquivo ICS exportado do Google Calendar |
+| Agendas externas | Agendas do Google acompanhadas pelo link iCal, só leitura, entradas depois da v1 ([ADR-0020](adr/0020-agendas-do-google-por-link-ical.md)) |
 | Gamificação | XP por esforço estimado, 5 atributos fixos, nível por atributo |
 | Radar | Duas medidas lado a lado: acumulado total e janela de 30 dias |
 | Economia | Moeda ganha na conclusão, recompensas cadastráveis, resgate |
@@ -655,6 +661,11 @@ POST   /items/:id/occurrences/:date/cancel      cancela só aquele dia
 PATCH  /items/:id/occurrences/:date             move ou edita só aquele dia
 
 POST   /import/ics                   importação única, multipart, ver 6.5
+GET    /agendas                      agendas acompanhadas pelo link (ADR-0020), sem a URL
+POST   /agendas                      nome + link iCal; baixa antes de responder, 502 se falhar
+POST   /agendas/:id/atualizar        baixa e aplica agora
+PATCH  /agendas/:id                  renomeia
+DELETE /agendas/:id                  remove; os eventos dela vão para a lixeira
 
 POST   /sync/push                    envia linhas sujas e tombstones
 GET    /sync/pull?cursor=            alterações desde o cursor, com novo cursor
@@ -775,6 +786,24 @@ Três regras que a importação precisa seguir:
 - A operação é **idempotente por `UID`**: reimportar o mesmo arquivo atualiza, não duplica. É o
   erro mais fácil de cometer e o mais chato de limpar depois.
 
+**Agendas acompanhadas pelo link** ([ADR-0020](adr/0020-agendas-do-google-por-link-ical.md)).
+Para a agenda que não é do usuário (a do serviço), o caminho é outro: a pessoa cola o "Endereço
+secreto no formato iCal" do Google, e o servidor baixa o arquivo a cada `AGENDAS_INTERVALO_MINUTOS`
+(15) e o aplica com o mesmo conversor. Diferenças em relação à importação única:
+
+- **Só leitura, e a agenda de origem manda.** O que some de lá vai para a lixeira, o que foi
+  excluído aqui volta, e título, horário, repetição e observações mudados aqui são desfeitos. A
+  tela do item mostra esses campos sem edição. Nada sai do Compasso para o Google.
+- **Os lembretes são do Compasso.** O evento nasce com o lembrete padrão da conta; depois a pessoa
+  muda à vontade, e a atualização não os toca.
+- **Origem no `sourceUid`:** `agenda:<id da assinatura>:<UID>`. Sem coluna nova, o app antigo
+  continua funcionando, e a mesma reunião em duas agendas não colide.
+- **O link é um segredo** e fica só no servidor; só `https://calendar.google.com`, até 10 agendas
+  por conta. A tabela `calendar_subscriptions` não sincroniza com os aparelhos.
+
+A escrita do servidor sobre um item que já existe grava `updated_at = max(agora, anterior + 1 ms)`
+(a regra da §6.6 para o aparelho), nas duas formas de importação.
+
 ### 6.6 Sincronização
 
 `DECIDIDO` O SQLite local é a fonte de verdade da UI. O servidor é o ponto de encontro entre
@@ -854,9 +883,10 @@ cima delas.
 | Rotina | pelo menu lateral | Checklist do dia, com a semana corrente na faixa do topo |
 | Afazeres | pelo menu lateral | Lista simples: campo no topo, abertos, concluídos recolhidos |
 | Captura rápida | modal | Criar item em menos de 3 segundos: título, esforço, atributo; observações opcionais |
-| Detalhe do item | modal | Edição completa, recorrência, observações, lembretes, disciplina |
+| Detalhe do item | modal | Edição completa, recorrência, observações, lembretes, disciplina; evento de agenda do Google só mostra, e só os lembretes mudam |
 | Semestre | tela | Cadastro e edição da grade: disciplinas, horários, salas |
 | Importar ICS | tela | Migração inicial, alcançada pelas configurações |
+| Agendas do Google | tela | Agendas acompanhadas pelo link iCal: adicionar, atualizar agora, remover ([ADR-0020](adr/0020-agendas-do-google-por-link-ical.md)) |
 | Widget da semana | tela inicial | Semana corrente em 7 colunas, fora do app (Android) |
 
 ### Calendário
@@ -1046,6 +1076,7 @@ acessível de qualquer aba, não uma tela para onde é preciso navegar.
 | Ocorrência só vira linha ao desviar | Uma linha por ocorrência | Uma série diária de dois anos são 730 linhas que não dizem nada |
 | `effort` opcional | Esforço obrigatório em tudo | Consulta médica não tem esforço estimado; sem isso o radar mediria presença |
 | Importação ICS única | Sincronização bidirecional | Migrar é problema de uma vez; sincronizar é problema permanente |
+| Agenda alheia pelo link iCal, só leitura, baixada pelo servidor | OAuth na API do Google; bidirecional; baixar no aparelho | A agenda do serviço não é do usuário e muda todo dia; só leitura não tem conflito; ver [ADR-0020](adr/0020-agendas-do-google-por-link-ical.md) |
 | Widget desenhado em JS (`react-native-android-widget`) | Widget em Kotlin | A projeção da agenda não pode existir em duas versões; ver [ADR-0015](adr/0015-widget-da-semana-no-android.md) |
 | APK gerado no runner, publicado com aprovação | APK manual na máquina do autor; publicação sem aprovação | Mudança nativa não fica parada esperando o autor, e nada nativo chega aos amigos sem ele instalar antes; ver [ADR-0016](adr/0016-apk-gerado-no-runner-com-aprovacao.md) |
 | Janela deslizante de notificações | Agendar tudo de uma vez | iOS limita a 64 pendentes; uma série diária estoura sozinha |
@@ -1086,6 +1117,7 @@ qualquer forma. O custo consciente da troca é não aprender Mongo neste projeto
 | `TRASH_RETENTION_DAYS` | não | Prazo da lixeira e da purga de tombstones. Padrão 30 |
 | `COMPASSO_VERSION` | não | Versão devolvida por `GET /api/v1/health`. O compose passa o commit da imagem; padrão `dev` |
 | `RELEASES_DIR` | não | APKs, bundles OTA e novidades publicados (§6.2, ADR-0013, ADR-0014). Padrão `./releases`; o compose monta `~/compasso/releases` somente leitura |
+| `AGENDAS_INTERVALO_MINUTOS` | não | De quantos em quantos minutos as agendas por link são baixadas ([ADR-0020](adr/0020-agendas-do-google-por-link-ical.md)). Padrão 15; 0 desliga a atualização automática |
 | `URL_PUBLICA` | em produção | Origem das URLs absolutas do APK e dos assets do OTA. O túnel entrega HTTP à API, então a origem do pedido não serve. O compose passa `https://compasso.homelab-server.space`; sem ela, usa a origem do pedido |
 
 O token identifica a pessoa e a API resolve o `userId` a partir dele. Os tokens não ficam em

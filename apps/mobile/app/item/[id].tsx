@@ -1,8 +1,10 @@
 import {
+  agendaDoItem,
   descreverRegra,
   diaDe,
   formatarDiaCurto,
   FUSO_PADRAO,
+  horaDe,
   inicioDoDia,
   limitesDiaInteiro,
   ocorrencias,
@@ -56,6 +58,16 @@ export default function DetalheDoItem() {
       </View>
     );
   }
+  // Evento de agenda do Google (ADR-0020): só leitura, a agenda de origem manda.
+  if (agendaDoItem(item.sourceUid)) {
+    return (
+      <DetalheDeAgenda
+        item={item}
+        ocorrencia={item.rrule && ocorrencia ? ocorrencia : null}
+        aoTerminar={() => router.back()}
+      />
+    );
+  }
   return (
     <Formulario
       item={item}
@@ -74,6 +86,122 @@ function limitesDaOcorrencia(item: ItemLocal, data: Dia): { inicio: Date; fim: D
     (x) => x.data === data,
   );
   return { inicio: o?.inicio ?? serie.inicio, fim: o?.fim ?? null };
+}
+
+/**
+ * Evento que veio de uma agenda do Google pelo link iCal (ADR-0020). Título, horário, repetição e
+ * observações são da agenda: editar aqui seria desfeito na próxima atualização, então a tela só
+ * mostra. Os lembretes são do Compasso e podem mudar (valem para a série inteira, ADR-0018).
+ */
+function DetalheDeAgenda({
+  item,
+  ocorrencia,
+  aoTerminar,
+}: {
+  item: ItemLocal;
+  ocorrencia: Dia | null;
+  aoTerminar: () => void;
+}) {
+  const tema = useTema();
+  const alerta = useAlerta();
+  const desvio = ocorrencia ? repositorio.obterDesvio(item.id, ocorrencia) : null;
+  const vivo = desvio && !desvio.deletedAt ? desvio : null;
+  const { inicio, fim } = ocorrencia
+    ? limitesDaOcorrencia(item, ocorrencia)
+    : { inicio: item.startAt ?? item.dueAt ?? new Date(), fim: item.endAt };
+  const titulo = vivo?.titleOverride ?? item.title;
+  const notas = vivo?.notesOverride ?? item.notes;
+  const [lembretes, setLembretes] = useState<number[]>(item.remindersMinutesBefore);
+  const alterado = lembretes.join() !== item.remindersMinutesBefore.join();
+  const saidaLiberada = useRef(false);
+  const navegacao = useNavigation();
+  useEffect(
+    () =>
+      navegacao.addListener('beforeRemove', (e) => {
+        if (!alterado || saidaLiberada.current) return;
+        e.preventDefault();
+        alerta('Descartar alterações?', 'O lembrete que você mudou não foi salvo.', [
+          {
+            text: 'Descartar',
+            style: 'destructive',
+            onPress: () => navegacao.dispatch(e.data.action),
+          },
+          { text: 'Continuar editando', style: 'cancel' },
+        ]);
+      }),
+    [navegacao, alterado, alerta],
+  );
+
+  // Dia inteiro guarda fim exclusivo: o último dia mostrado é o anterior ao fim.
+  const primeiro = diaDe(inicio);
+  const ultimo = fim && fim > inicio ? diaDe(new Date(fim.getTime() - 1)) : primeiro;
+  const quando = item.allDay
+    ? primeiro === ultimo
+      ? `${tituloDoDia(primeiro)} · dia inteiro`
+      : `${tituloDoDia(primeiro)} até ${tituloDoDia(ultimo)}`
+    : `${tituloDoDia(primeiro)} · ${horaDe(inicio)}${fim ? `–${horaDe(fim)}` : ''}`;
+  const serie = item.rrule ? serieDoItem(item) : null;
+
+  function salvar() {
+    if (!alterado) {
+      aoTerminar();
+      return;
+    }
+    try {
+      repositorio.editar(item.id, { remindersMinutesBefore: lembretes });
+      saidaLiberada.current = true;
+      aoTerminar();
+    } catch (e) {
+      alerta('Não foi possível salvar', (e as Error).message);
+    }
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: tema.folha }}>
+      <CabecalhoModal titulo={ocorrencia ? 'Ocorrência' : 'Evento'} aoSalvar={salvar} />
+      <ScrollView contentContainerStyle={estilos.tela}>
+        <View style={[estilos.serie, { backgroundColor: tema.painel }]}>
+          <Texto style={{ fontSize: 12, lineHeight: 17, color: tema.texto3, flex: 1 }}>
+            Da agenda do Google · só leitura. Para mudar este evento, mude no Google: ele se
+            atualiza aqui em até 15 minutos.
+          </Texto>
+        </View>
+        <Texto cinzel style={[estilos.titulo, { borderBottomColor: tema.bordaCampo }]}>
+          {titulo}
+        </Texto>
+        <View style={{ gap: 6 }}>
+          <Rotulo>Quando</Rotulo>
+          <Texto style={{ fontSize: 14, color: tema.texto2 }}>{quando}</Texto>
+          {serie ? (
+            <View style={estilos.linhaSerie}>
+              <Repetir cor={tema.rotulo} />
+              <Texto style={{ fontSize: 12.5, color: tema.texto3, flex: 1 }}>
+                {descreverRegra(item.rrule!, serie.inicio)}
+              </Texto>
+            </View>
+          ) : null}
+          {fusoDoAparelhoDifere() ? (
+            <Texto style={{ fontSize: 11.5, color: tema.rotulo }}>
+              Horários em hora de São Paulo ({FUSO_PADRAO}), não no fuso deste aparelho.
+            </Texto>
+          ) : null}
+        </View>
+        <EditorDeLembretes
+          valor={lembretes}
+          aoMudar={setLembretes}
+          aoAdicionar={() => void pedirPermissao()}
+        />
+        {notas ? (
+          <View style={{ gap: 6 }}>
+            <Rotulo>Observações</Rotulo>
+            <Texto selectable style={{ fontSize: 13.5, lineHeight: 20, color: tema.texto2 }}>
+              {notas}
+            </Texto>
+          </View>
+        ) : null}
+      </ScrollView>
+    </View>
+  );
 }
 
 function Formulario({
@@ -543,6 +671,7 @@ const estilos = StyleSheet.create({
     borderRadius: 8,
   },
   linha: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  linhaSerie: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   chave: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
 });

@@ -1,6 +1,7 @@
 export * from './afazeres';
 export * from './agenda';
 export * from './agendamento';
+export * from './agendasExternas';
 export * from './atributos';
 export * from './avatar';
 export * from './calendario';

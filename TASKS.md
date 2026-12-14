@@ -8,7 +8,22 @@ mova o registro para o PR/commit correspondente.
 
 ---
 
-## Tarefa atual — menu lateral, rotina e afazeres (2026-12-03)
+## Tarefa atual — agendas do Google por link iCal (2026-12-14)
+
+Decisões do usuário: entra a sincronização com agendas externas (contraria o não-objetivo da v1),
+pelo link iCal secreto, várias agendas. Minhas: só leitura (Google → Compasso); o servidor baixa a
+cada 15 min; a agenda do Google manda (some lá, some aqui); itens marcados pelo prefixo em
+`sourceUid`, sem coluna nova (versões antigas do app seguem funcionando); só `calendar.google.com`.
+
+- [x] 1. API: tabela `calendar_subscriptions`, migração, baixar + aplicar com a fonte mandando,
+      rotas `/agendas`, atualização periódica, testes
+- [x] 2. App: tela Agendas do Google, link nas configurações, detalhe do item só leitura
+- [x] 3. ADR-0020, especificação, roadmap, docs
+- [x] 4. `npm run verificar`, revisar o diff, push
+- [ ] 5. **Usuário:** merge na `main` (API antes do app), adicionar a agenda do serviço no aparelho real
+
+
+## Tarefa anterior — menu lateral, rotina e afazeres (2026-12-03)
 
 Decisões do usuário: menu convive com as abas; rotina é checklist por dia da semana; nenhum dos dois
 pontua; afazer com data/hora e passo com horário podem avisar. Minhas: tabelas próprias fora de

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { rotasDeAcesso, rotasPublicasDeAcesso } from './acesso';
+import { AtualizadorDeAgendas, rotasDeAgendas } from './agendas';
 import { rotasDeAtualizacao } from './atualizacoes';
 import { autenticacao, type VariaveisAutenticadas } from './auth';
 import type { Config } from './config';
@@ -20,7 +21,11 @@ import { rotasDeSync } from './sync';
 import { rotasDeTokensDeServico } from './tokensDeServico';
 import { rotasV1 } from './v1/rotas';
 
-export function criarApp(banco: Banco, config: Config) {
+export function criarApp(
+  banco: Banco,
+  config: Config,
+  agendas: AtualizadorDeAgendas = new AtualizadorDeAgendas(banco),
+) {
   const app = new Hono();
 
   app.onError((erro, c) => {
@@ -79,6 +84,7 @@ export function criarApp(banco: Banco, config: Config) {
   autenticada.route('/sync', rotasDeSync(config));
   autenticada.route('/', rotasDeItens());
   autenticada.route('/import', rotasDeImportacao());
+  autenticada.route('/', rotasDeAgendas(agendas));
   autenticada.route('/', rotasDaGrade());
   autenticada.route('/', rotasDaEconomia());
   autenticada.route('/', rotasDePerfil(config));
