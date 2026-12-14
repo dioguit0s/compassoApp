@@ -51,9 +51,7 @@ perdeu recebe a versão do servidor.
 
 **Edição sempre vence a versão anterior do próprio aparelho.** O `updatedAt` de uma edição é
 `max(agora, anterior + 1 ms)`. Um relógio que voltou no tempo não faz a edição nova perder para a
-antiga. A escrita do próprio servidor sobre uma linha que já existe (importação de ICS e
-agendas por link, [ADR-0020](adr/0020-agendas-do-google-por-link-ical.md)) segue a mesma regra, com
-o relógio do banco: um aparelho adiantado que acabou de editar a linha não recusa a versão nova.
+antiga.
 
 **Tombstone é só uma coluna.** A exclusão preenche `deleted_at` e `updated_at` e segue o mesmo LWW.
 Consequência aceita: uma edição feita em outro aparelho **depois** da exclusão (relógio mais novo)

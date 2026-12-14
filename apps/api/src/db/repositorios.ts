@@ -41,7 +41,6 @@ import {
   inArray,
   isNotNull,
   isNull,
-  like,
   lt,
   lte,
   or,
@@ -50,7 +49,6 @@ import {
 import type { PlanoDeImportacao } from '../ics';
 import type { Tx } from './banco';
 import {
-  calendarSubscriptions,
   classExceptions,
   classSlots,
   coinEntries,
@@ -75,15 +73,6 @@ type LinhaOcorrencia = typeof itemOccurrences.$inferSelect;
 
 const paraData = (v: string | null) => (v === null ? null : new Date(v));
 const paraIso = (v: Date | null) => (v === null ? null : v.toISOString());
-
-/**
- * `updated_at` de uma escrita do servidor sobre linha existente: `max(agora, anterior + 1 ms)`,
- * a mesma regra da edição no aparelho (sincronizacao.md). Sem ela, um aparelho com o relógio
- * adiantado que editou a linha há pouco recusaria no pull a versão nova do servidor.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const depoisDe = (coluna: any, agora: Date) =>
-  sql`greatest(${agora.toISOString()}::timestamptz, ${coluna} + interval '1 millisecond')`;
 
 function itemParaWire(l: LinhaItem): ItemWire {
   return {
@@ -1218,17 +1207,8 @@ export function criarRepositorios(tx: Tx, userId: string) {
      * `source_uid`: o que já existe é atualizado só se mudou; o que não existe é criado. Item que
      * o usuário excluiu no Compasso não volta. Esforço e atributos de um item já importado não são
      * tocados — a importação só cria compromissos puros.
-     *
-     * Com `opcoes.agenda` (assinatura por link iCal, ADR-0020) a agenda de origem manda: item
-     * excluído no Compasso volta, e o que sumiu dela (item ou desvio de série com o prefixo da
-     * assinatura) vai para a lixeira. Os lembretes são do Compasso: entram na criação e nunca são
-     * comparados nem sobrescritos.
      */
-    async aplicar(
-      plano: PlanoDeImportacao,
-      opcoes: { agenda?: { prefixo: string; lembretes: number[] } } = {},
-    ) {
-      const agenda = opcoes.agenda;
+    async aplicar(plano: PlanoDeImportacao) {
       const { rows } = await tx.execute<{ agora: string }>(sql`select now() as agora`);
       const agora = new Date(rows[0]!.agora);
       const resumo = {
@@ -1236,7 +1216,6 @@ export function criarRepositorios(tx: Tx, userId: string) {
         atualizados: 0,
         inalterados: 0,
         desvios: 0,
-        removidos: 0,
         expandidos: plano.expandidos,
         ignorados: [...plano.ignorados],
       };
@@ -1280,12 +1259,6 @@ export function criarRepositorios(tx: Tx, userId: string) {
             userId,
             kind: 'event',
             sourceUid: imp.sourceUid,
-            ...(agenda
-              ? {
-                  remindersMinutesBefore: agenda.lembretes,
-                  reminderMinutesBefore: agenda.lembretes[0] ?? null,
-                }
-              : {}),
             createdAt: agora,
             updatedAt: agora,
           });
@@ -1294,14 +1267,6 @@ export function criarRepositorios(tx: Tx, userId: string) {
           continue;
         }
         idPorUid.set(imp.sourceUid, atual.id);
-        if (atual.deletedAt && agenda) {
-          await tx
-            .update(items)
-            .set({ ...campos, deletedAt: null, updatedAt: depoisDe(items.updatedAt, agora) })
-            .where(and(doUsuario, eq(items.id, atual.id)));
-          resumo.atualizados++;
-          continue;
-        }
         if (atual.deletedAt) {
           resumo.ignorados.push({
             uid: imp.sourceUid,
@@ -1324,7 +1289,7 @@ export function criarRepositorios(tx: Tx, userId: string) {
         }
         await tx
           .update(items)
-          .set({ ...campos, updatedAt: depoisDe(items.updatedAt, agora) })
+          .set({ ...campos, updatedAt: agora })
           .where(and(doUsuario, eq(items.id, atual.id)));
         resumo.atualizados++;
       }
@@ -1383,74 +1348,13 @@ export function criarRepositorios(tx: Tx, userId: string) {
           })
           .onConflictDoUpdate({
             target: [itemOccurrences.itemId, itemOccurrences.occurrenceDate],
-            set: {
-              ...campos,
-              deletedAt: null,
-              updatedAt: depoisDe(itemOccurrences.updatedAt, agora),
-            },
+            set: { ...campos, deletedAt: null, updatedAt: agora },
           });
         resumo.desvios++;
       }
-      if (agenda) resumo.removidos = await removerSumidos(agenda.prefixo, plano, idPorUid, agora);
       return resumo;
     },
   };
-
-  /**
-   * Agenda por link (ADR-0020): o que tem o prefixo da assinatura e não está mais no arquivo vai
-   * para a lixeira — itens e desvios de série. `updated_at` = relógio do banco, para o tombstone
-   * vencer nos aparelhos pelo LWW. Devolve quantos itens saíram.
-   */
-  async function removerSumidos(
-    prefixo: string,
-    plano: PlanoDeImportacao,
-    idPorUid: Map<string, string>,
-    agora: Date,
-  ): Promise<number> {
-    const noArquivo = new Set(plano.itens.map((i) => i.sourceUid));
-    const vivos = await tx
-      .select({ id: items.id, sourceUid: items.sourceUid })
-      .from(items)
-      .where(and(doUsuario, isNull(items.deletedAt), like(items.sourceUid, `${prefixo}%`)));
-    const sumidos = vivos.filter((l) => !noArquivo.has(l.sourceUid!)).map((l) => l.id);
-    for (let i = 0; i < sumidos.length; i += 1000) {
-      await tx
-        .update(items)
-        .set({ deletedAt: agora, updatedAt: depoisDe(items.updatedAt, agora) })
-        .where(and(doUsuario, inArray(items.id, sumidos.slice(i, i + 1000))));
-    }
-
-    const desviosNoArquivo = new Set(
-      plano.desvios.map((d) => `${idPorUid.get(d.sourceUidDaSerie)}@${d.occurrenceDate}`),
-    );
-    const series = [...new Set(idPorUid.values())];
-    for (let i = 0; i < series.length; i += 1000) {
-      const desvios = await tx
-        .select({
-          id: itemOccurrences.id,
-          itemId: itemOccurrences.itemId,
-          occurrenceDate: itemOccurrences.occurrenceDate,
-        })
-        .from(itemOccurrences)
-        .where(
-          and(
-            eq(itemOccurrences.userId, userId),
-            isNull(itemOccurrences.deletedAt),
-            inArray(itemOccurrences.itemId, series.slice(i, i + 1000)),
-          ),
-        );
-      const fora = desvios
-        .filter((d) => !desviosNoArquivo.has(`${d.itemId}@${d.occurrenceDate}`))
-        .map((d) => d.id);
-      if (fora.length) {
-        await tx
-          .update(itemOccurrences)
-          .set({ deletedAt: agora, updatedAt: depoisDe(itemOccurrences.updatedAt, agora) })
-          .where(and(eq(itemOccurrences.userId, userId), inArray(itemOccurrences.id, fora)));
-      }
-    }
-    return sumidos.length;
-  }
 
   return {
     /** Sessões e senha da própria conta (F10, ADR-0008). */
@@ -1594,89 +1498,6 @@ export function criarRepositorios(tx: Tx, userId: string) {
     itens: itensRepo,
     ocorrencias: ocorrenciasRepo,
     importacao: importacaoRepo,
-
-    /** Agendas assinadas pelo link iCal (ADR-0020). Tabela só do servidor, sem sync. */
-    agendas: {
-      async listar() {
-        const assinaturas = await tx
-          .select()
-          .from(calendarSubscriptions)
-          .where(eq(calendarSubscriptions.userId, userId))
-          .orderBy(calendarSubscriptions.createdAt);
-        // Eventos vivos por assinatura: o `source_uid` é `agenda:<id>:<UID>`.
-        const contagem = await tx.execute<{ id: string; n: number }>(sql`
-          select split_part(source_uid, ':', 2) as id, count(*)::int as n from items
-          where user_id = ${userId} and deleted_at is null and source_uid like 'agenda:%'
-          group by 1`);
-        const porId = new Map(contagem.rows.map((r) => [r.id, r.n]));
-        return assinaturas.map((a) => ({ ...a, eventos: porId.get(a.id) ?? 0 }));
-      },
-
-      async obter(id: string) {
-        const [l] = await tx
-          .select()
-          .from(calendarSubscriptions)
-          .where(and(eq(calendarSubscriptions.userId, userId), eq(calendarSubscriptions.id, id)));
-        return l ?? null;
-      },
-
-      async contar(): Promise<number> {
-        const r = await tx.execute<{ n: number }>(
-          sql`select count(*)::int as n from calendar_subscriptions where user_id = ${userId}`,
-        );
-        return r.rows[0]!.n;
-      },
-
-      async criar(dados: { id: string; name: string; url: string }) {
-        const agora = await relogio();
-        const [l] = await tx
-          .insert(calendarSubscriptions)
-          .values({ ...dados, userId, createdAt: agora, updatedAt: agora })
-          .returning();
-        return l!;
-      },
-
-      async renomear(id: string, name: string) {
-        const [l] = await tx
-          .update(calendarSubscriptions)
-          .set({ name, updatedAt: await relogio() })
-          .where(and(eq(calendarSubscriptions.userId, userId), eq(calendarSubscriptions.id, id)))
-          .returning();
-        return l ?? null;
-      },
-
-      /** Resultado de uma tentativa de baixar: `erro` null é sucesso. */
-      async registrarTentativa(id: string, erro: string | null) {
-        const agora = await relogio();
-        await tx
-          .update(calendarSubscriptions)
-          .set({
-            lastAttemptAt: agora,
-            lastError: erro,
-            ...(erro === null ? { lastSyncedAt: agora } : {}),
-          })
-          .where(and(eq(calendarSubscriptions.userId, userId), eq(calendarSubscriptions.id, id)));
-      },
-
-      /**
-       * Apaga a assinatura e manda os eventos dela para a lixeira (de onde a purga os tira). Os
-       * desvios das séries vão junto com o item, como em qualquer exclusão de série.
-       */
-      async excluir(id: string, prefixo: string): Promise<number | null> {
-        const apagadas = await tx
-          .delete(calendarSubscriptions)
-          .where(and(eq(calendarSubscriptions.userId, userId), eq(calendarSubscriptions.id, id)))
-          .returning({ id: calendarSubscriptions.id });
-        if (!apagadas.length) return null;
-        const agora = await relogio();
-        const removidos = await tx
-          .update(items)
-          .set({ deletedAt: agora, updatedAt: depoisDe(items.updatedAt, agora) })
-          .where(and(doUsuario, isNull(items.deletedAt), like(items.sourceUid, `${prefixo}%`)))
-          .returning({ id: items.id });
-        return removidos.length;
-      },
-    },
     grade: gradeRepo,
     conclusoes: conclusoesRepo,
     estatisticas,

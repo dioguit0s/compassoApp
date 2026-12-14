@@ -18,8 +18,6 @@ export interface Config {
    * origem do pedido.
    */
   urlPublica: string | null;
-  /** De quantos em quantos minutos as agendas por link são baixadas (ADR-0020); 0 desliga. */
-  agendasIntervaloMinutos: number;
 }
 
 function inteiro(nome: string, padrao: number): number {
@@ -44,6 +42,5 @@ export function lerConfig(): Config {
     versao: process.env.COMPASSO_VERSION || 'dev',
     releasesDir: process.env.RELEASES_DIR || './releases',
     urlPublica: process.env.URL_PUBLICA?.replace(/\/+$/, '') || null,
-    agendasIntervaloMinutos: inteiro('AGENDAS_INTERVALO_MINUTOS', 15),
   };
 }

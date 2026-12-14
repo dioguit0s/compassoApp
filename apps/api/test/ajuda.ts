@@ -17,7 +17,6 @@ export const config: Config = {
   versao: 'teste',
   releasesDir: join(tmpdir(), `compasso-releases-${process.pid}`),
   urlPublica: null,
-  agendasIntervaloMinutos: 0,
 };
 
 export async function ambiente() {

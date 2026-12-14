@@ -705,38 +705,3 @@ export const redemptions = pgTable(
     politica('redemptions_dono', t.userId),
   ],
 );
-
-/**
- * Agendas externas assinadas pelo link iCal secreto (ADR-0020). Só do servidor: não sincroniza
- * com os aparelhos — eles recebem os eventos como itens comuns. A URL é um segredo (quem a tem lê
- * a agenda) e nunca volta inteira para o app. Excluir a assinatura apaga a linha (os itens dela
- * vão para a lixeira); não há tombstone porque nenhum aparelho guarda cópia desta tabela.
- *
- * - `last_attempt_at`: última tentativa de baixar, com ou sem sucesso; o agendador usa para saber
- *   quem está vencido, então uma agenda quebrada não é tentada a cada minuto.
- * - `last_synced_at`: último sucesso. `last_error`: mensagem da última falha (null depois de um
- *   sucesso).
- */
-export const calendarSubscriptions = pgTable(
-  'calendar_subscriptions',
-  {
-    id: uuid().primaryKey(),
-    userId: uuid()
-      .notNull()
-      .references(() => users.id),
-    name: text().notNull(),
-    url: text().notNull(),
-    lastAttemptAt: timestamp(tz),
-    lastSyncedAt: timestamp(tz),
-    lastError: text(),
-    createdAt: timestamp(tz).notNull(),
-    updatedAt: timestamp(tz).notNull(),
-  },
-  (t) => [
-    index('calendar_subscriptions_user_id_idx').on(t.userId),
-    index('calendar_subscriptions_last_attempt_at_idx').on(t.lastAttemptAt),
-    check('calendar_subscriptions_name_check', sql`length(${t.name}) between 1 and 100`),
-    check('calendar_subscriptions_url_check', sql`${t.url} like 'https://%'`),
-    politica('calendar_subscriptions_dono', t.userId),
-  ],
-);

@@ -81,17 +81,6 @@ export class Banco {
     return r.rows[0]!.resultado;
   }
 
-  /**
-   * Agendas por link vencidas, de todas as contas (ADR-0020): só `(id, userId)`, pela função
-   * SECURITY DEFINER da migração 0024. Cada uma é atualizada depois em `comUsuario`.
-   */
-  async agendasVencidas(intervaloMinutos: number): Promise<{ id: string; userId: string }[]> {
-    const r = await this.db.execute<{ id: string; user_id: string }>(
-      sql`select id, user_id from agendas_vencidas(make_interval(mins => ${intervaloMinutos}))`,
-    );
-    return r.rows.map((l) => ({ id: l.id, userId: l.user_id }));
-  }
-
   async fechar(): Promise<void> {
     await this.pool.end();
   }

@@ -162,20 +162,6 @@
       "when": 1796337904965,
       "tag": "0022_afazeres_e_rotina_grants",
       "breakpoints": true
-    },
-    {
-      "idx": 23,
-      "version": "7",
-      "when": 1797268911159,
-      "tag": "0023_agendas_externas",
-      "breakpoints": true
-    },
-    {
-      "idx": 24,
-      "version": "7",
-      "when": 1797268911901,
-      "tag": "0024_agendas_externas_grants",
-      "breakpoints": true
     }
   ]
 }

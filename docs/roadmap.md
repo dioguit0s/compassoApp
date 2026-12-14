@@ -611,31 +611,6 @@ aviso e salva normalmente. ⏳ Implementado; falta a validação no aparelho.
 
 ---
 
-### Agendas do Google pelo link iCal — fora das fases
-
-Pedido do autor em 2026-12-14 ([ADR-0020](adr/0020-agendas-do-google-por-link-ical.md)). Muda um
-não-objetivo da v1: a agenda do serviço não é do autor e não dá para abandoná-la, então ela entra
-no Compasso, só para leitura. O M3 continua de pé para a agenda própria.
-
-- API: tabela `calendar_subscriptions` e função `agendas_vencidas` (migrações 0023 e 0024); rotas
-  `/agendas`; o servidor baixa cada agenda a cada `AGENDAS_INTERVALO_MINUTOS` (15) e aplica com o
-  conversor da importação única, com a agenda de origem mandando (some lá, some aqui).
-- Eventos marcados por `sourceUid = agenda:<assinatura>:<UID>`: sem migração no app e sem
-  atualização obrigatória. Nascem com o lembrete padrão da conta, e o lembrete é do Compasso.
-- App: tela Agendas do Google nas configurações (adicionar, atualizar agora, remover) e detalhe do
-  evento só leitura, com os lembretes editáveis.
-- Só `calendar.google.com`; o link fica só no servidor; até 10 agendas por conta.
-
-Fora: mandar do Compasso para o Google, Google Calendar API com OAuth, outros provedores
-(Outlook, iCloud), cor por agenda e escolher quais eventos entram.
-
-**Critério de saída:** a agenda do serviço adicionada pelo link aparece no Compasso; um evento
-criado, mudado e apagado no Google chega ao aparelho em até 15 minutos mais o atraso do Google; o
-lembrete do evento dispara sem rede. ⏳ Implementado; falta a validação no aparelho. **Ordem do
-deploy:** migrar a API (0023 e 0024) antes de publicar o app.
-
----
-
 ## 6. Armadilhas técnicas conhecidas
 
 Coisas que custam minutos se tratadas na fase certa e dias se descobertas depois.
