@@ -92,10 +92,24 @@ export const apiTokens = pgTable(
     scopes: text().array(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     revokedAt: timestamp({ withTimezone: true }),
+    /**
+     * Conexão OAuth do conector do Claude (ADR-0020): o `token_hash` é o do access token, que
+     * vence em `expires_at` e é trocado a cada renovação; `refresh_hash` é o do refresh token,
+     * rotacionado junto e válido até `refresh_expires_at`. Nulos nos tokens sem prazo (aparelho,
+     * Luna).
+     */
+    expiresAt: timestamp({ withTimezone: true }),
+    refreshHash: text(),
+    refreshExpiresAt: timestamp({ withTimezone: true }),
   },
   (t) => [
     index('api_tokens_user_id_idx').on(t.userId),
     uniqueIndex('api_tokens_id_idx').on(t.id),
+    uniqueIndex('api_tokens_refresh_hash_idx').on(t.refreshHash),
+    check(
+      'api_tokens_refresh_check',
+      sql`${t.refreshHash} is null or (${t.kind} = 'service' and ${t.expiresAt} is not null and ${t.refreshExpiresAt} is not null)`,
+    ),
     check('api_tokens_kind_check', sql`${t.kind} in ('session', 'service')`),
     check(
       'api_tokens_scopes_check',

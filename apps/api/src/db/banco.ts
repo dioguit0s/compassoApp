@@ -52,6 +52,26 @@ export class Banco {
     return l ? { userId: l.user_id, tipo: l.kind, escopos: l.scopes } : null;
   }
 
+  /**
+   * Renovação OAuth (ADR-0020): troca o access token e o refresh token da conexão cujo refresh é
+   * `refreshHash`. `null` quando o refresh não existe, foi revogado, venceu ou já foi usado.
+   */
+  async renovarTokenOauth(p: {
+    refreshHash: string;
+    tokenHash: string;
+    novoRefreshHash: string;
+    expira: Date;
+    refreshExpira: Date;
+  }): Promise<{ userId: string; escopos: string[] } | null> {
+    const r = await this.db.execute<{ user_id: string; scopes: string[] }>(
+      sql`select user_id, scopes from renovar_token_oauth(${p.refreshHash}, ${p.tokenHash},
+        ${p.novoRefreshHash}, ${p.expira.toISOString()}::timestamptz,
+        ${p.refreshExpira.toISOString()}::timestamptz)`,
+    );
+    const l = r.rows[0];
+    return l ? { userId: l.user_id, escopos: l.scopes } : null;
+  }
+
   /** Entrar (F10): acha a credencial pelo e-mail, antes de existir `app.user_id`. */
   async credencialPorEmail(
     email: string,

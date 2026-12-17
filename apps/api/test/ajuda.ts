@@ -17,6 +17,7 @@ export const config: Config = {
   versao: 'teste',
   releasesDir: join(tmpdir(), `compasso-releases-${process.pid}`),
   urlPublica: null,
+  mcpRedirectUris: ['https://claude.ai/api/mcp/auth_callback'],
 };
 
 export async function ambiente() {

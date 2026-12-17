@@ -567,6 +567,7 @@ graph LR
     API --> DB[(PostgreSQL)]
     Tunnel[Cloudflare Tunnel] --- API
     Luna([Luna, assistente de voz no homeserver]) -->|HTTP /api/v1, token de serviço| API
+    Claude([Claude, conector personalizado]) -->|HTTPS /mcp, OAuth 2.1| Tunnel
 ```
 
 ### 6.2 Containers
@@ -706,6 +707,14 @@ GET    /api/v1/tasks?done=           tarefas simples, com e sem prazo
 POST   /api/v1/tasks                 title + effort + attribute; Idempotency-Key
 POST   /api/v1/tasks/:id/complete    conclui (ou a ocorrência, com occurrence_date)
 POST   /api/v1/events                title + start + (end | duration_minutes); avisa conflitos
+
+# Conector do Claude (ADR-0020). Guia em docs/claude-mcp.md.
+GET    /.well-known/oauth-protected-resource[/mcp]   metadados do recurso (RFC 9728)
+GET    /.well-known/oauth-authorization-server       metadados do servidor de autorização (RFC 8414)
+POST   /oauth/register               registro dinâmico de cliente, sem tabela (RFC 7591)
+GET    /oauth/authorize              página de entrada com e-mail e senha; PKCE S256
+POST   /oauth/token                  authorization_code e refresh_token (access 1 h, refresh 90 d)
+POST   /mcp                          servidor MCP (Streamable HTTP, sem sessão); Bearer do OAuth
 ```
 
 Não há `GET /items` nem `POST /items` (decidido em 2026-09-23): o app cria e lê itens no SQLite
@@ -715,6 +724,13 @@ assistente de voz, cria eventos e tarefas por `/api/v1` (2026-09-25,
 [ADR-0012](adr/0012-api-v1-para-a-assistente-de-voz-luna.md)), com os mesmos repositórios, o
 mesmo `esquemaItem` e os mesmos CHECK do sync — a validação não é duplicada. O token de serviço
 dela só alcança `/api/v1`, com escopos de leitura e escrita; nas outras rotas, 403.
+
+O Claude chega pela terceira porta, `/mcp` (2026-12-17,
+[ADR-0020](adr/0020-conector-mcp-para-o-claude.md)): um servidor MCP com OAuth próprio, que chama
+as mesmas operações da `/api/v1` (`apps/api/src/v1/operacoes.ts`) e acrescenta busca, detalhe e
+edição. A edição usa o caminho que o servidor já tinha (`itens.editar`, `ocorrencias.registrar`),
+com a validação do sync e o congelamento do esforço; o `updated_at` de toda escrita do servidor
+sobre linha existente é `max(agora, anterior + 1 ms)`, como a edição no aparelho (§6.6).
 
 `GET /agenda` existe para que as telas de calendário façam **uma** requisição por intervalo e a
 projeção aconteça no servidor. Expandir RRULE, aplicar exceções de ocorrência, cruzar com o semestre
@@ -1086,7 +1102,8 @@ qualquer forma. O custo consciente da troca é não aprender Mongo neste projeto
 | `TRASH_RETENTION_DAYS` | não | Prazo da lixeira e da purga de tombstones. Padrão 30 |
 | `COMPASSO_VERSION` | não | Versão devolvida por `GET /api/v1/health`. O compose passa o commit da imagem; padrão `dev` |
 | `RELEASES_DIR` | não | APKs, bundles OTA e novidades publicados (§6.2, ADR-0013, ADR-0014). Padrão `./releases`; o compose monta `~/compasso/releases` somente leitura |
-| `URL_PUBLICA` | em produção | Origem das URLs absolutas do APK e dos assets do OTA. O túnel entrega HTTP à API, então a origem do pedido não serve. O compose passa `https://compasso.homelab-server.space`; sem ela, usa a origem do pedido |
+| `MCP_REDIRECT_URIS` | não | Endereços de retorno aceitos no OAuth do conector do Claude, separados por vírgula, além do loopback do Claude Code (ADR-0020). Padrão `https://claude.ai/api/mcp/auth_callback` |
+| `URL_PUBLICA` | em produção | Origem das URLs absolutas do APK e dos assets do OTA, e emissor do OAuth do conector do Claude (ADR-0020). O túnel entrega HTTP à API, então a origem do pedido não serve. O compose passa `https://compasso.homelab-server.space`; sem ela, usa a origem do pedido |
 
 O token identifica a pessoa e a API resolve o `userId` a partir dele. Os tokens não ficam em
 variável de ambiente: a tabela `api_tokens` guarda o SHA-256 de cada um, um por aparelho, e o
@@ -1097,7 +1114,11 @@ a senha revoga os dos outros ([ADR-0008](adr/0008-senha-propria-convite-e-sessao
 A troca foi localizada no middleware, como previsto, porque o resto do sistema já estava escopado —
 o motivo da regra da seção 5. Desde 2026-09-25 há também o **token de serviço** (`kind = 'service'`),
 gerado no app para a Luna, com escopos e restrito a `/api/v1`
-([ADR-0012](adr/0012-api-v1-para-a-assistente-de-voz-luna.md)).
+([ADR-0012](adr/0012-api-v1-para-a-assistente-de-voz-luna.md)). Desde 2026-12-17 o conector do
+Claude também emite tokens de serviço, pelo OAuth: o access token vence em 1 hora (`expires_at`) e
+é trocado junto com o refresh token (`refresh_hash`, 90 dias) a cada renovação; a conexão aparece
+na mesma lista do app e cai com a troca de senha
+([ADR-0020](adr/0020-conector-mcp-para-o-claude.md)).
 
 ## 10. Questões em aberto
 

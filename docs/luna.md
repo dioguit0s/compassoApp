@@ -25,6 +25,9 @@ exemplos, é o [`openapi.yaml`](../apps/api/src/v1/openapi.yaml), servido també
 perder, revogue e gere outro. Envie em `Authorization: Bearer <token>`. Trocar a senha da conta
 revoga todos os tokens, inclusive o da Luna.
 
+A mesma lista mostra as conexões do conector do Claude ("Conector MCP", ver
+[claude-mcp.md](claude-mcp.md)), que contam no mesmo teto de 10.
+
 **Limites.** 120 requisições por minuto por token (depois disso, 429 com `Retry-After`); corpo até
 16 KiB; agenda de até 366 dias por consulta; 100 itens por página (máx. 200 com `limit`).
 

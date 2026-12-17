@@ -522,6 +522,28 @@ API (0021 e 0022) antes de publicar o app.
 
 ---
 
+### Conector do Claude (MCP) — fora das fases
+
+Pedido do autor em 2026-12-17 ([ADR-0020](adr/0020-conector-mcp-para-o-claude.md),
+guia em [`claude-mcp.md`](claude-mcp.md)).
+
+- Servidor MCP em `/mcp`, na própria API, com o SDK oficial: listar agenda e tarefas, buscar, ver
+  detalhes, criar evento e tarefa, editar item (série ou um dia dela) e concluir tarefa.
+- OAuth 2.1 próprio: descoberta, registro dinâmico sem tabela, página de entrada com a senha do
+  Compasso, PKCE, access de 1 h e refresh rotativo de 90 dias. Migrações 0023 e 0024 (API).
+- A lógica da `/api/v1` passou para `v1/operacoes.ts`, usada pelas duas portas, sem mudar o
+  contrato da Luna. Escrita do servidor carimba `max(agora, anterior + 1 ms)`.
+- Só API: sem APK novo, sem atualização obrigatória. A conexão aparece e é revogada na tela da Luna.
+
+Fora: apagar, mover a série inteira, mudar a regra de repetição, aulas, rotina e afazeres pelo
+Claude.
+
+**Critério de saída:** o autor adiciona `https://compasso.homelab-server.space/mcp` no Claude,
+entra com a senha, pergunta "o que eu tenho amanhã?", move um evento pelo Claude e vê a mudança no
+celular depois do sync. ⏳ Implementado; falta o deploy e a conexão com o Claude de verdade.
+
+---
+
 ### Notificações que permitem agir — fora das fases
 
 Pedido do autor em 2026-10-12, extensão da F4 (especificação §6.2, `notificacoes.md`).
