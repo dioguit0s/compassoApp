@@ -7,7 +7,7 @@ import {
   type Dia,
 } from '@compasso/core';
 import type { Repositorios } from '../db/repositorios';
-import { itemNovo } from './rotas';
+import { itemNovo } from './operacoes';
 
 /**
  * Dados de exemplo da integração com a Luna (ADR-0012), relativos a `hoje`: um evento

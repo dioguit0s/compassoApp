@@ -373,6 +373,18 @@ export function criarRepositorios(tx: Tx, userId: string) {
     const { rows } = await tx.execute<{ agora: string }>(sql`select now() as agora`);
     return new Date(rows[0]!.agora);
   };
+  /**
+   * `updated_at` de uma escrita do servidor sobre linha que já existe: `max(agora, anterior +
+   * 1 ms)`, a mesma regra da edição no aparelho (docs/sincronizacao.md). Sem ela, um aparelho com
+   * o relógio adiantado que acabou de mexer na linha recusaria a versão nova no pull (LWW) e
+   * ficaria com a antiga.
+   */
+  const carimbo = async (anterior: Date | null | undefined) => {
+    const agora = await relogio();
+    return anterior && anterior.getTime() >= agora.getTime()
+      ? new Date(anterior.getTime() + 1)
+      : agora;
+  };
 
   const itensRepo = {
     async listar(opcoes: { incluirExcluidos?: boolean } = {}): Promise<ItemWire[]> {
@@ -433,7 +445,7 @@ export function criarRepositorios(tx: Tx, userId: string) {
           }
         }
       }
-      const agora = await relogio();
+      const agora = await carimbo(atual.updatedAt);
       const novo: ItemWire = { ...w, ...mudancas, id, updatedAt: agora.toISOString() };
       // Quem manda só o campo antigo não está confirmando a lista que já existe (ADR-0018).
       if ('reminderMinutesBefore' in mudancas && !('remindersMinutesBefore' in mudancas)) {
@@ -463,7 +475,7 @@ export function criarRepositorios(tx: Tx, userId: string) {
       if (!inicio) throw new ErroDeOcorrencia(409, 'sem data: não há o que adiar');
       const delta = para.getTime() - inicio.getTime();
       const mover = (d: Date | null) => (d ? new Date(d.getTime() + delta) : null);
-      const agora = await relogio();
+      const agora = await carimbo(atual.updatedAt);
       await tx
         .update(items)
         .set({
@@ -598,7 +610,7 @@ export function criarRepositorios(tx: Tx, userId: string) {
     /**
      * Registra o desvio de uma ocorrência feito direto na API (sem passar pelo sync). Valida que
      * a data é ocorrência da série. Upsert pela identidade: repetir não cria linha nova.
-     * `updated_at` = relógio do banco, que é quem escreve.
+     * `updated_at` = relógio do banco, que é quem escreve, sempre depois da versão anterior.
      */
     async registrar(
       itemId: string,
@@ -625,9 +637,7 @@ export function criarRepositorios(tx: Tx, userId: string) {
         );
       const vivo = atual && !atual.deletedAt ? atual : null;
 
-      // O driver do Drizzle devolve timestamptz de SQL cru como texto.
-      const { rows } = await tx.execute<{ agora: string }>(sql`select now() as agora`);
-      const agora = new Date(rows[0]!.agora);
+      const agora = await carimbo(atual?.updatedAt);
       const campos =
         operacao === 'cancel'
           ? { type: 'cancelled' as const }
@@ -1385,6 +1395,23 @@ export function criarRepositorios(tx: Tx, userId: string) {
       ): Promise<string | null> {
         const r = await tx.execute<{ id: string | null }>(
           sql`select emitir_token_de_servico(${tokenHash}, ${rotulo}, string_to_array(${escopos.join(',')}, ',')) as id`,
+        );
+        return r.rows[0]!.id;
+      },
+
+      /** Conexão OAuth do conector do Claude (ADR-0020). `null`: a conta já tem 10 ativos. */
+      async emitirTokenOauth(p: {
+        tokenHash: string;
+        refreshHash: string;
+        rotulo: string;
+        escopos: string[];
+        expira: Date;
+        refreshExpira: Date;
+      }): Promise<string | null> {
+        const r = await tx.execute<{ id: string | null }>(
+          sql`select emitir_token_oauth(${p.tokenHash}, ${p.refreshHash}, ${p.rotulo},
+            string_to_array(${p.escopos.join(',')}, ','), ${p.expira.toISOString()}::timestamptz,
+            ${p.refreshExpira.toISOString()}::timestamptz) as id`,
         );
         return r.rows[0]!.id;
       },

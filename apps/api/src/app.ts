@@ -16,6 +16,7 @@ import { rotasDaGrade } from './grade';
 import { rotasDeImportacao } from './importacao';
 import { rotasDeItens } from './itens';
 import { LimiteDeTentativas } from './limite';
+import { rotasMcp } from './mcp/rotas';
 import { rotasDeSync } from './sync';
 import { rotasDeTokensDeServico } from './tokensDeServico';
 import { rotasV1 } from './v1/rotas';
@@ -64,6 +65,11 @@ export function criarApp(banco: Banco, config: Config) {
   // A porta da Luna (ADR-0012), antes do middleware de sessão: tem autenticação, escopos e
   // formato de erro próprios, e aceita o token de serviço que as outras rotas recusam.
   app.route('/api/v1', rotasV1(banco, { versao: config.versao }));
+
+  // O conector do Claude (ADR-0020): OAuth (/.well-known, /oauth) e o servidor MCP em /mcp, com
+  // autenticação própria. A entrada pela página de autorização divide os limites de senha com
+  // /auth/entrar.
+  app.route('/', rotasMcp(banco, config, { limite, limitePorIp }));
 
   const autenticada = new Hono<{ Variables: VariaveisAutenticadas }>();
   autenticada.use('*', autenticacao(banco));

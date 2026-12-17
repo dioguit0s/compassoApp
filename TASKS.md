@@ -8,7 +8,25 @@ mova o registro para o PR/commit correspondente.
 
 ---
 
-## Tarefa atual — menu lateral, rotina e afazeres (2026-12-03)
+## Tarefa atual — conector MCP para o Claude (2026-12-17)
+
+Pedido: servidor MCP remoto (Streamable HTTP) junto da API, exposto pelo túnel, OAuth 2.1 com
+descoberta e registro dinâmico, ferramentas de listar/buscar/ver/criar/editar. Decisões minhas
+(ADR-0020): montado em `/mcp` no mesmo processo; reaproveita a lógica da `/api/v1`; login com
+e-mail e senha do Compasso; access token de 1 h + refresh rotativo em `api_tokens` (aparecem e se
+revogam no app, como o da Luna); client_id sem tabela; redirect só do Claude e loopback.
+
+- [x] 1. Extrair a lógica da `/api/v1` para funções compartilhadas (sem mudar o contrato)
+- [x] 2. Migração: expiração e refresh em `api_tokens`, funções SECURITY DEFINER
+- [x] 3. OAuth: metadados, registro, autorização (página de login), token, refresh
+- [x] 4. Servidor MCP em `/mcp`: ferramentas, escopos, limites
+- [x] 5. Edição pela API grava `max(agora, anterior + 1 ms)`
+- [x] 6. Testes, ADR-0020, especificação, roadmap, docs/claude-mcp.md
+- [x] 7. `npm run verificar`, revisar o diff, push, PR
+- [ ] 8. **Usuário:** merge, deploy, adicionar o conector no Claude
+
+
+## Tarefa anterior — menu lateral, rotina e afazeres (2026-12-03)
 
 Decisões do usuário: menu convive com as abas; rotina é checklist por dia da semana; nenhum dos dois
 pontua; afazer com data/hora e passo com horário podem avisar. Minhas: tabelas próprias fora de
@@ -70,7 +88,7 @@ trailer, texto "Melhorias e correções". Default meu: trailer `Atualizacao-obri
 - [x] 4. ota.mjs: mensagem de mudança nativa; app.yml com gerar-apk, publicar-apk (environment), simular
 - [x] 5. ADR-0016, ADR-0013, especificação, roadmap, deploy.md, desenvolvimento.md, CLAUDE.md
 - [x] 6. verificar, revisar diff, commit, push, PR
-- [ ] 7. **Usuário:** preparar o servidor (JDK, SDK, chave), environment `apk`, rodar `simular`
+- [x] 7. **Usuário:** preparar o servidor (JDK, SDK, chave), environment `apk`, rodar `simular`
 
 
 ## Tarefa anterior — widget da semana na tela inicial (2026-10-06)
@@ -105,7 +123,7 @@ CLAUDE.md, as três fases (site, feed Atom, "O que há de novo" no app).
 - [x] Deploy do merge (PR #101): API ok; OTA pulado por "mudança nativa", porque o script `test`
       no apps/mobile/package.json entra no fingerprint. Movido para a raiz (`test:scripts`); o
       hash volta a 846e9c1…, o do APK 0.3.0
-- [ ] 7. **No servidor (usuário):** deploy da API, primeiro push com `Novidade:` e conferir a
+- [x] 7. **No servidor (usuário):** deploy da API, primeiro push com `Novidade:` e conferir a
       página, o feed e o aviso no celular
 
 ## Tarefa anterior — atualizações automáticas do app (2026-09-29)

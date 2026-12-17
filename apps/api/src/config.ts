@@ -18,7 +18,16 @@ export interface Config {
    * origem do pedido.
    */
   urlPublica: string | null;
+  /**
+   * Endereços de retorno aceitos no OAuth do conector do Claude (ADR-0020), além do loopback
+   * (`http://localhost`/`127.0.0.1`, o do Claude Code). Padrão: o do Claude na web, no desktop
+   * e no celular.
+   */
+  mcpRedirectUris: string[];
 }
+
+/** Retorno do OAuth do Claude na web, no desktop e no celular (documentação de conectores). */
+export const REDIRECT_DO_CLAUDE = 'https://claude.ai/api/mcp/auth_callback';
 
 function inteiro(nome: string, padrao: number): number {
   const bruto = process.env[nome];
@@ -42,5 +51,9 @@ export function lerConfig(): Config {
     versao: process.env.COMPASSO_VERSION || 'dev',
     releasesDir: process.env.RELEASES_DIR || './releases',
     urlPublica: process.env.URL_PUBLICA?.replace(/\/+$/, '') || null,
+    mcpRedirectUris: (process.env.MCP_REDIRECT_URIS || REDIRECT_DO_CLAUDE)
+      .split(',')
+      .map((u) => u.trim())
+      .filter(Boolean),
   };
 }
